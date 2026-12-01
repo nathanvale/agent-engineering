@@ -43,6 +43,100 @@ Mac mini passed.
 The rule was restated as "prove regression tests fail before and pass after"
 for a bug fix that the new-or-disputed wording did not cover.
 
+## One owner per sealed vocabulary and per test fake: every owner
+Lesson: the same drift reached rules, helpers and documents, not only
+vocabularies and fakes: a template fix had to be repeated by hand in each
+generated repository, and a wiki fix in each wiki built on the core. Broadened
+by explicit instruction on 2026-11-28 and 2026-11-29 (one source of truth;
+uplift shared fixes to the shared owner).
+
+## Paths resolve before they compare
+Lesson: seven sightings in five packages. The template's upgrade format step
+followed a symbolic link, then a hard link (two review rounds of one pull
+request); a wiki notes check and a wiki filing helper followed symlinked
+folders; the kernel's state journal reader and lock probes compared string
+paths against real paths (macOS `/tmp` links into `/private`); setup collapsed
+`T/hop/..` before the link was followed; agent-gates and agent-doorway each
+accepted a `..` path through a linked folder; a dotfiles disk-hygiene job
+followed a symlinked folder out of the temp area and deleted there.
+
+## Refuse before the first write
+Lesson: the kernel's pin move made a branch and then refused, three times
+across two review rounds (once leaving the refused kernel installed); the
+template's upgrade left a half-recorded state on an interrupted path.
+
+## A failed final write reports unknown
+Lesson: the kernel reported a clean result after a failed final write on two
+separate paths (completion and intent settlement). (Admitted with
+single-package evidence by explicit instruction on 2026-12-02; two call sites
+witnessed.)
+
+## Parse structured text with its parser
+Lesson: three packages matched structured text by hand and missed a new form
+in every review round: agent-gates (six rounds, then a real parser), a wiki's
+Markdown and YAML scanner (then render-and-compare and a YAML parser), and the
+template's upgrade code finding declarations by text.
+
+## Tests own their processes
+Lesson: nine orphaned kernel lifecycle test processes ran up to three days; a
+wiki test suite left 317 temp folders per run; agent-gates acceptance scripts
+and worker stubs left scratch behind. A machine reached 6 GB free.
+
+## Test the class
+Lesson: agent-gates needed 15 review rounds on one pull request, and the
+template and skills packages each took three rounds of one spot at a time. A
+generated test of the class from the first round took two wiki-core pull
+requests from 316 failures to 0 and from 71 to 0.
+
+## Hosted timeouts have measured bounds
+Lesson: hosted runners timed out the template's fault replay, an agent-gates
+race test, and four unrelated dotfiles tests just over Bun's 5,000 ms default.
+Bare retries hid the class.
+
+## Rename outright
+Admitted by explicit instruction on 2026-11-26 (no legacy support; keep every
+caller current).
+
+## Use the tool's real command
+Admitted by explicit instruction on 2026-11-23, during the agent-gates
+changesets work: call the real command and add only the missing checks.
+
+## One token counter
+Lesson: agent-credentials, agent-gates, agent-doorway and setup each lacked
+`check:file-size`, and counts made by other methods disagreed with it.
+Admitted together with an explicit instruction on 2026-11-30 (one standard
+tokenizer for every agent).
+
+## Names
+Lesson: the template and kernel names checks refuse homographs and unrecorded
+words. Admitted by explicit instruction on 2026-11-24 and 2026-11-30 (names
+come from the taxonomy skill, not from asking).
+
+## Glossary words
+Lesson: the template's and kernel's names checks enforce the kernel and
+template glossary split. Splitting at the cap, never cutting, was admitted by
+explicit instruction on 2026-11-28.
+
+## Command design
+Admitted by explicit instruction on 2026-11-28: the `cli-design` skill is
+deprecated and the kernel guide skill is the only owner. The deprecated skill
+still appears in installed skill lists, so the guard stays.
+
+## 1Password references
+Admitted by explicit instruction on 2026-12-02. A rename keeps an ID while a
+move or re-creation changes it (tested that day); a repository made public
+later keeps every ID in its history, so private repositories follow the same
+rule.
+
+## Pull request body
+Admitted by explicit instruction: every repository's pull requests use the
+`pr` skill's layout, and tickets are linked with "Part of" (2026-11-29) so a
+merge never closes one by itself.
+
+## Prose by reader
+Admitted by explicit instruction on 2026-11-23: person-facing prose follows
+`technical-writing`, agent-facing prose follows `writing-for-agents`.
+
 ## Rules with no recorded evidence
 
 Test execution, Import aliases are resolver contracts, and the Fallow

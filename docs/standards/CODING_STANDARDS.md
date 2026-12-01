@@ -19,6 +19,22 @@ that adds its witnesses to `lessons.md`.
 | One owner per sealed vocabulary and fake | Review |
 | Import aliases are resolver contracts | Typecheck plus architecture tooling |
 | Creation is not readiness | Review |
+| Paths resolve before they compare | Review |
+| Refuse before the first write | Review |
+| A failed final write reports unknown | Review |
+| Parse structured text with its parser | Review; one must-refuse input per syntax form |
+| Tests own their processes | Review |
+| Test the class | Review |
+| Hosted timeouts have measured bounds | Review |
+| Rename outright | Review |
+| Use the tool's real command | Review |
+| One token counter | `check:file-size` |
+| Names | `taxonomy-design` skill; names check |
+| Glossary words | Names check |
+| Command design | Kernel guide skill |
+| 1Password references | Review |
+| Pull request body | `pr` skill |
+| Prose by reader | Review |
 | Exports, type leaks, complexity, suppressions | Fallow config and `fallow-gate.sh` |
 
 ## Rules
@@ -81,6 +97,12 @@ A sealed list, fixture, or fake exists once; every consumer imports it. Treat
 a second copy as a defect: copies drift, and each consumer then proves a
 different contract while claiming the same one.
 
+The same holds for every rule, value, type, helper and document: import it or
+point to its owner, and propose folding any second copy you find. A copy kept
+on purpose names its reason and has a test proving it matches. A fix every
+consumer of a shared owner (a template, a core library, a kernel) would need
+goes into that owner, and consumers adopt it by upgrade.
+
 ### Import aliases are resolver contracts
 
 - Admit an alias through repository architecture before use.
@@ -101,3 +123,116 @@ through an owned observable, or treat the dependency's structured "not ready"
 rejection as a bounded same-identity retry, admitted only with evidence the
 rejection is pre-launch and side-effect-free. A rejection that outlives the
 bound is a classified failure, never an unknown outcome.
+
+### Paths resolve before they compare
+
+Resolve a root once to its real path before joining or comparing anything
+under it. Refuse a path that leaves the root through a link or a `..` segment,
+and act only on regular, unlinked files. String path work (join, resolve,
+relative) treats links as plain folders, and macOS temp folders are links, so
+test under a linked temp folder.
+
+### Refuse before the first write
+
+Check every condition that can refuse before the first change. A refusal
+after a write leaves a half-done state; a late refusal parks the attempt on its
+own branch and steps back.
+
+### A failed final write reports unknown
+
+Any path that returns a result after its final write failed reports the
+outcome as unknown, never as a clean result.
+
+### Parse structured text with its parser
+
+Read a structured language (TypeScript, Markdown, YAML, TOML, JSON) with its
+parser or syntax tree, never regular expressions over its text. Give reviewers
+one must-refuse input per syntax form.
+
+### Tests own their processes
+
+A test harness owns its children by process group and reaps them, and removes
+its temp folders, on every exit path.
+
+### Test the class
+
+A change that closes a class of input gets a generated or property-style test
+of the whole class in its first round, not after a review finds the next spot.
+
+### Hosted timeouts have measured bounds
+
+A test that times out on the hosted check gets an explicit, measured bound with
+its reason, never a bare retry. A timing failure on a busy local machine is not
+evidence; the hosted check decides.
+
+### Rename outright
+
+A renamed or removed command, option, file or name is dropped outright, and
+every caller is updated in the same change: no alias, shim or "renamed to"
+notice.
+
+### Use the tool's real command
+
+Call the tool's own command (for example `changeset version`); add only the
+checks it lacks.
+
+### One token counter
+
+Count tokens with `tiktoken` at the template's pinned version, encoding
+`o200k_base`, `encode_ordinary`, over UTF-8 text: `bun run check:file-size` in
+a repository made from the template. A repository without it adopts it by
+template upgrade. Never write another counter, use another encoding, or
+estimate by words.
+
+### Names
+
+Choose every name (file, folder, symbol, test, setting, command, glossary word)
+with the `taxonomy-design` skill after reading the glossary, and
+`frontmatter-design` for a front matter key: one preferred term per concept,
+no homographs.
+
+### Glossary words
+
+A new domain word goes into its repository's `GLOSSARY.md` in the same pull
+request. A kernel word lives only in the kernel's glossary; a word for a tool
+both kernel and template carry is owned by the template and copied to the
+kernel. A glossary at its 5,000-token cap is split into context glossaries that
+`GLOSSARY-MAP.md` points to, entries moved word for word; never shorten, merge
+or drop a definition to make room.
+
+### Command design
+
+The kernel guide skill (`skills/agent-cli-kernel/` in agent-cli-kernel) owns
+command design and naming. The `cli-design` skill is deprecated: never read,
+follow or cite it.
+
+### 1Password references
+
+- Refer to an item by ID, `op://<vault id>/<item id>/<field>`; IDs survive a
+  rename, names do not.
+- No vault, item or account ID in any repository, public or private: code,
+  config, skills, docs, tests or commit messages. A repository names a plain
+  label; the label-to-reference map lives on each machine in
+  `$XDG_CONFIG_HOME/<suite>/<tool>/` (folder `0700`, file `0600`) and shows the
+  readable name beside each ID.
+- Exempt: fixture vaults that never reach 1Password, and fixed vault names that
+  are not IDs.
+- An ID found in a repository moves to a label in the next change to that
+  repository; history is not rewritten.
+
+### Pull request body
+
+Write it with the `pr` skill; its layout overrides any other. Without the
+skill, use its three sections in order with nothing above them: `## Summary`
+(open with the smallest diagram, diff sketch, tree or pseudocode that makes the
+point), `## Evidence` (paired `**Before:**` and `**After:**`, each real output,
+a test run or a screenshot), `## Merge Danger` (a `**Door:**` line, one-way or
+two-way, and a `**Blast Radius:**` line). Names tables, parked findings and
+review history follow. Link tickets with "Part of", so GitHub never closes a
+ticket on merge.
+
+### Prose by reader
+
+Commit messages, pull request descriptions, docs, READMEs, issues and comments
+for a person follow `technical-writing`. Briefs, skills, instruction files,
+reports to another agent and names follow `writing-for-agents`.
