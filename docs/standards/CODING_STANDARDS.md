@@ -210,8 +210,10 @@ follow or cite it.
 
 ### 1Password references
 
-- Refer to an item by ID, `op://<vault id>/<item id>/<field>`; IDs survive a
-  rename, names do not.
+- The machine-local map refers to each item by ID,
+  `op://<vault id>/<item id>/<field>` (IDs survive a rename, names do not).
+  Code, config, skills, docs and tests refer to the item by its plain label,
+  never by ID or by name.
 - No vault, item or account ID in any repository, public or private: code,
   config, skills, docs, tests or commit messages. A repository names a plain
   label; the label-to-reference map lives on each machine in
