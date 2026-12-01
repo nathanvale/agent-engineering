@@ -137,6 +137,14 @@ merge never closes one by itself.
 Admitted by explicit instruction on 2026-11-23: person-facing prose follows
 `technical-writing`, agent-facing prose follows `writing-for-agents`.
 
+## Rules admitted by instruction
+
+A failed final write reports unknown, Rename outright, Use the tool's real
+command, Command design, 1Password references, Pull request body, and Prose by
+reader were each admitted by the dated maintainer instruction recorded in its
+own lesson. Record a witness here the next time one of these rules catches or
+misses a defect.
+
 ## Rules with no recorded evidence
 
 Test execution, Import aliases are resolver contracts, and the Fallow
