@@ -19,6 +19,7 @@ a reviewed pull request that records its witnesses or dated instruction in
 | Observed evidence crosses a real boundary | Pinned covered/skipped counts |
 | Tests wait on events | Review |
 | One owner per sealed vocabulary and fake | Review |
+| Required copies are Marked blocks | Each repository's drift check |
 | Import aliases are resolver contracts | Typecheck plus architecture tooling |
 | Creation is not readiness | Review |
 | Paths resolve before they compare | Review |
@@ -104,6 +105,17 @@ point to its owner, and propose folding any second copy you find. A copy kept
 on purpose names its reason and has a test proving it matches. A fix every
 consumer of a shared owner (a template, a core library, a kernel) would need
 goes into that owner, and consumers adopt it by upgrade.
+
+### Required copies are Marked blocks
+
+When a consumer must carry its own copy to stay self-contained, such as an
+installed skill or a generated repository's file, keep one source and write
+each copy as a Marked block: the lines between two Block markers that name the
+tool owning them. Edit the source, then run that tool's sync command. A check
+fails on any drift and names the sync command as its repair. Every other second
+copy falls under the one-owner rule above. The terms and the reference reader
+and writer are agent-repo-template's (`GLOSSARY.md`, "Marked blocks";
+`scripts/marked-block.ts`).
 
 ### Import aliases are resolver contracts
 
