@@ -145,6 +145,18 @@ reader were each admitted by the dated maintainer instruction recorded in its
 own lesson. Record a witness here the next time one of these rules catches or
 misses a defect.
 
+## Required copies are Marked blocks
+
+Lesson: agent-repo-template writes its coding standards into each generated
+`CODING_STANDARDS.md` and its check and naming routes into `AGENTS.md` as
+Marked blocks with a drift check (PR 269 at e9185166, PR 270 at d3df2fc4). The
+skills repository keeps each package `AGENTS.md` facts block in step the same
+way (`skills agents sync` and `skills agents check`). In the same repository,
+three skills (test-design, typescript-design, node-design) carried hand-copied
+shared text; within one session an editor trimmed the Review mode wording in
+two of them and not the third, and only an evaluation run noticed (3 December
+2026).
+
 ## Rules with no recorded evidence
 
 Test execution, Import aliases are resolver contracts, and the Fallow
