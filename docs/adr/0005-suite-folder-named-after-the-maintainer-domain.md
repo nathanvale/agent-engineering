@@ -44,11 +44,11 @@ We choose **Option B** because it best satisfies owner clarity and namespace saf
 
 This ADR supersedes ADR 0001 and replaces it in full, with these changes:
 
-1. **Suite folder.** Wherever ADR 0001 says `<base>/my-agent-dojo/`, read `<base>/nathanvale.com/`, in all four XDG base directories and in the runtime directory (`<runtime>/nathanvale.com/agent-coordination/coordinator-lease.lock`). The target layout, four storage layers, data versus state, two sides of agent work, glossary ownership, and every other rule of ADR 0001 stay as they are.
+1. **Suite folder.** Wherever ADR 0001 says `<base>/my-agent-dojo/`, read `<base>/nathanvale.com/`, in all four XDG base directories, except for agent coordination, which point 5 keeps where it is. The target layout, four storage layers, data versus state, two sides of agent work, glossary ownership, and every other rule of ADR 0001 stay as they are.
 2. **Suite-root name rule.** The suite root is the one folder that may contain a dot. Its name is exactly `nathanvale.com`: lowercase, one registered domain the maintainer controls, no leading dot, no path separator. Every `<command>`, `<package-suite>`, and `<coordinator-slug>` under it still matches `^[a-z0-9][a-z0-9-]*$`. ADR 0001's phrase "lowercase, non-dotted suite root" becomes "lowercase suite root named after the maintainer's domain".
 3. **Ecosystem name stays.** `my-agent-dojo` remains the name of the open-source ecosystem of public repositories. Only the folder on disk changes. Public reusable packages still name neither folder in their code (ADR 0001 decision point 3); an operator may mount a package suite at `<base>/nathanvale.com/<package-suite>/`.
 4. **Employer boundary.** Employer work stays outside `<base>/nathanvale.com/`, as it stayed outside `my-agent-dojo/`.
-5. **ADR 0002 paths.** ADR 0002 is accepted and names `my-agent-dojo` paths. On acceptance of this ADR, those paths read as `nathanvale.com` through point 1. ADR 0002 is not edited, because an accepted ADR is replaced, not edited; its own decision is unchanged.
+5. **Agent coordination stays until ADR 0002 is replaced.** ADR 0002 is accepted and binds the coordinator lease, lock and run-evidence paths under `my-agent-dojo/agent-coordination/`, including the runtime lock `<runtime>/my-agent-dojo/agent-coordination/coordinator-lease.lock`. This repository's ADR lifecycle replaces an accepted ADR only through reciprocal `supersedes` and `superseded_by` links, so this ADR does not change those paths. `agent-coordination/` stays under `my-agent-dojo` in every base directory and in the runtime directory, and no lease, lock or run evidence is written under `nathanvale.com`, until a separate accepted ADR supersedes ADR 0002 with the new paths. Until then there is one acquisition lock and one lease root, so two coordinators cannot claim the same worktree from different roots.
 6. **Nothing else moves without approval.** ADR 0001 decision point 7 still holds: existing `my-agent-dojo` folders stay where they are until a separate migration runs with the maintainer's explicit approval (see Migration below). New first-party commands start under `<base>/nathanvale.com/<command>/`.
 
 ### Change needed outside this repository
@@ -59,27 +59,28 @@ The `xdg` skill is owned by `nathanvale/skills` (routed by the maintainer's skil
 
 | File | What changes |
 | --- | --- |
-| `src/copy-home/homes.ts` | `defaultHomesPath()` joins `my-agent-dojo` into the config path; `appendFallbackSuiteRoots()` joins it into the config, data, state, and cache fallback roots. Both use `nathanvale.com`. During migration the guard also lists the old `my-agent-dojo` roots, so copies still there are not missed. |
-| `src/copy-home/leases.ts` | `loadLeases()` reads leases under `$XDG_STATE_HOME/my-agent-dojo/agent-coordination`. It reads `nathanvale.com`, and during migration also the old root, so a paused lease there still protects its paths. |
-| `tests/copy-home.test.ts` | The malformed-lease test writes to `$XDG_STATE_HOME/my-agent-dojo/agent-coordination/...`. It moves to the new root, and a new test proves a lease under the old root still counts during migration. |
-| `tests/support/copy-home-loss-fixture.ts` | The paused-lease fixture path (`state/my-agent-dojo/agent-coordination/open-source/coordinators/coord-09`) moves to `state/nathanvale.com/...`. |
+| `src/copy-home/homes.ts` | `defaultHomesPath()` looks for `copy-homes.json` under `$XDG_CONFIG_HOME/nathanvale.com/agent-engineering/` first and, until migration completes, falls back to the old `my-agent-dojo` path, so a homes file not yet moved is still found. `appendFallbackSuiteRoots()` adds `nathanvale.com` config, data, state and cache fallback roots and keeps the old `my-agent-dojo` roots during migration, so copies still there are not missed. |
+| `src/copy-home/leases.ts` | No change under this ADR. `loadLeases()` keeps reading `$XDG_STATE_HOME/my-agent-dojo/agent-coordination` until the ADR that replaces ADR 0002 moves it (point 5). |
+| `tests/copy-home.test.ts` | The malformed-lease test keeps its `my-agent-dojo/agent-coordination` path (point 5). A new test puts `copy-homes.json` only under the old config root and proves the default check still finds it during migration. |
+| `tests/support/copy-home-loss-fixture.ts` | The paused-lease fixture path (`state/my-agent-dojo/agent-coordination/open-source/coordinators/coord-09`) stays (point 5). |
 | `GLOSSARY.md` | The opening line keeps `my-agent-dojo` as the ecosystem name. The suite-root entry gains the domain-style suite root and the rule that only the suite root may contain a dot. |
 | `docs/adr/0001-local-state-and-domain-storage-boundaries.md` | Done in the acceptance change: `status: superseded` and `superseded_by: 0005-suite-folder-named-after-the-maintainer-domain.md`; body preserved. |
-| `docs/adr/0002-coordinator-leases-and-retention.md` | No edit (accepted). Its paths read through point 5. Its References gain no link, because it is unchanged. |
-| `docs/adr/0004-where-agent-copies-live.md` | Proposed, so it may be edited: kinds 5 and 8 in its home table name `my-agent-dojo` paths and change to `nathanvale.com`. |
+| `docs/adr/0002-coordinator-leases-and-retention.md` | No edit (accepted). Its `my-agent-dojo` paths stay binding (point 5). Moving them needs a separate ADR that supersedes it. |
+| `docs/adr/0004-where-agent-copies-live.md` | Proposed, so it may be edited: kind 5 in its home table changes to `nathanvale.com`. Kind 8 (run evidence under `agent-coordination/`) stays under `my-agent-dojo` (point 5). |
 | This ADR | Done in the acceptance change: `status: accepted` and `supersedes: 0001-local-state-and-domain-storage-boundaries.md`. |
 
 Outside this repository, files naming `my-agent-dojo` today: `bun-typescript-template` (12 files, including its folder check), `agent-doorway` (10), `skills` (8), `agent-gates` (2), and the machine-setup repository (3). Each gets its own follow-up after acceptance. `.changeset/2026-11-24-kernel-pin-1f871cf.md` records that `agent-cli-kernel` keeps its diagnostics log under the suite folder; a search of that repository's source found no `my-agent-dojo` text, so where its path comes from is checked in the kernel follow-up.
 
 ### Migration of existing folders (separate approval)
 
-On the maintainer's machine today, `my-agent-dojo` holds 4 children in the config home, 1 in the data home, 12 in the state home, and 1 in the cache home; `nathanvale.com` exists only in the state home, with 1 child. Moving them is a separate unit that needs its own explicit approval. The plan:
+On the maintainer's machine today, `my-agent-dojo` holds 4 children in the config home, 1 in the data home, 12 in the state home, and 1 in the cache home; `nathanvale.com` exists only in the state home, with 1 child. Moving them is a separate unit that needs its own explicit approval. It runs only after the follow-up code that reads both roots (the `homes.ts` row above) has landed, so no reader looks only at a folder that is about to move. `agent-coordination/` is not moved (point 5). The plan:
 
-1. Read every live lease under `agent-coordination/`. Stop if any lease is `active` or `paused`, or if any run has `RECOVERY-OPEN.json`; those coordinators finish in place first.
-2. Run `copy-home check --loss` and record the result.
-3. For each base directory, move each child folder from `<base>/my-agent-dojo/<child>/` to `<base>/nathanvale.com/<child>/` with a same-volume `mv`, refusing if the target already exists. Keep modes as they are.
-4. Leave an empty `my-agent-dojo/` in place until every tool's code reads the new root, then remove it on the maintainer's confirmation.
-5. Rerun `copy-home check` and the census, and compare.
+1. Take the exclusive acquisition lock that ADR 0002 defines (`<runtime>/my-agent-dojo/agent-coordination/coordinator-lease.lock`) and hold it until step 4 ends, so no coordinator acquires a lease between the check and the move.
+2. Read every live lease under `agent-coordination/`. Stop and release the lock if any lease is `active` or `paused`, or if any run has `RECOVERY-OPEN.json`; those coordinators finish in place first.
+3. Run `copy-home check --remote` and record each copy's loss verdict from its report.
+4. For each base directory, move each child folder other than `agent-coordination/` from `<base>/my-agent-dojo/<child>/` to `<base>/nathanvale.com/<child>/` with a same-volume `mv`, refusing if the target already exists. Keep modes as they are. Then release the lock.
+5. Keep `my-agent-dojo/` in place, because it still holds `agent-coordination/`. Remove the old-root fallbacks from code only after the census shows no other child left under it.
+6. Rerun `copy-home check --remote` and the census, and compare.
 
 A child named after a repository rather than a command stays a finding for ADR 0001's command-name migration; this move renames only the parent.
 
@@ -90,7 +91,7 @@ Naming the suite `nathanvale.com` in this public repository adds no new identify
 ## Consequences
 
 - **Positive.** Paths say whose tools wrote them. The ecosystem name and the folder name stop meaning two things. The slug grammar for everything below the suite root is unchanged. Public files gain no new identifying data.
-- **Negative.** One rule now has an exception: a dot is allowed in the suite root only. The `xdg` skill needs a matching exception in another repository. Code, tests, one proposed ADR, the glossary, and five other repositories change, and existing folders need a migration. Until migration ends, the guard and lease reader must read both roots.
+- **Negative.** One rule now has an exception: a dot is allowed in the suite root only. The `xdg` skill needs a matching exception in another repository. Code, tests, one proposed ADR, the glossary, and five other repositories change, and existing folders need a migration. Until migration ends, the homes-file lookup and the guard read both roots, and agent coordination keeps the old name until ADR 0002 is replaced.
 - **Neutral.** `nathanvale.com` looks like a file with a `.com` extension to tools that guess type from the name (for example `path.extname` returns `.com`, and Windows treats `.com` as an executable type). It is a folder on macOS and Linux and no first-party code reads its extension; any code that does must treat it as a folder name.
 
 ## Options and tradeoffs
@@ -136,11 +137,11 @@ Naming the suite `nathanvale.com` in this public repository adds no new identify
 
 ### Implementation confirmation (verified by the follow-up changes listed above)
 
-- **Code.** After the listed follow-up changes land, `rg my-agent-dojo src tests` should return only the migration-period old-root reads in `homes.ts` and `leases.ts` and their tests; `bun run check` should pass.
-- **Lease during migration.** A follow-up test must place a paused lease under the old root and show that `copy-home check --loss` still reports `work-found` for its path.
+- **Code.** After the listed follow-up changes land, `rg my-agent-dojo src tests` should return only `agent-coordination` paths (point 5), the migration-period old-root fallbacks in `homes.ts`, and their tests; `bun run check` should pass.
+- **Homes file during migration.** A follow-up test must put `copy-homes.json` only under the old config root and show that the default `copy-home check` still loads it.
 - **Guard on the new root.** The AC-04 and AC-05 fixtures must pass with fallback roots under `nathanvale.com`.
 - **Skill.** The `xdg` skill in `nathanvale/skills` states the suite-root exception.
-- **Disk.** After the approved migration, the census shows no child left under any `<base>/my-agent-dojo/`, and `copy-home check` reports no new finding.
+- **Disk.** After the approved migration, the census shows no child other than `agent-coordination/` left under any `<base>/my-agent-dojo/`, and `copy-home check --remote` reports no new finding.
 
 ### Revisit triggers
 
