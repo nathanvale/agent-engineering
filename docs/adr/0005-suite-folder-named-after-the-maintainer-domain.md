@@ -134,11 +134,11 @@ Naming the suite `nathanvale.com` in this public repository adds no new identify
 - In the same change: this ADR gains `supersedes: 0001-local-state-and-domain-storage-boundaries.md`; ADR 0001 keeps its body and gains `status: superseded` and `superseded_by: 0005-suite-folder-named-after-the-maintainer-domain.md`; both links are checked to be reciprocal.
 - A privacy scan of this ADR finds no expanded local home path, private repository name, client, or employer name.
 
-### Implementation confirmation
+### Implementation confirmation (verified by the follow-up changes listed above)
 
-- **Code.** `rg my-agent-dojo src tests` in this repository returns only the migration-period old-root reads in `homes.ts` and `leases.ts` and their tests; `bun run check` passes.
-- **Lease during migration.** A test places a paused lease under the old root and shows `copy-home check --loss` still reports `work-found` for its path.
-- **Guard on the new root.** The AC-04 and AC-05 fixtures pass with fallback roots under `nathanvale.com`.
+- **Code.** After the listed follow-up changes land, `rg my-agent-dojo src tests` should return only the migration-period old-root reads in `homes.ts` and `leases.ts` and their tests; `bun run check` should pass.
+- **Lease during migration.** A follow-up test must place a paused lease under the old root and show that `copy-home check --loss` still reports `work-found` for its path.
+- **Guard on the new root.** The AC-04 and AC-05 fixtures must pass with fallback roots under `nathanvale.com`.
 - **Skill.** The `xdg` skill in `nathanvale/skills` states the suite-root exception.
 - **Disk.** After the approved migration, the census shows no child left under any `<base>/my-agent-dojo/`, and `copy-home check` reports no new finding.
 
