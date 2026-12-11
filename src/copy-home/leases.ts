@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
-export type LeaseClaim = {
+type LeaseClaim = {
   readonly coordinator: string;
   readonly status: "active" | "paused";
   readonly path: string;

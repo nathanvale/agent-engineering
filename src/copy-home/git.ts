@@ -80,7 +80,7 @@ export type LsRemoteResult =
   | { readonly ok: true; readonly shas: readonly string[] }
   | { readonly ok: false; readonly reason: string };
 
-export type ExistingObjectsResult =
+type ExistingObjectsResult =
   | {
       readonly ok: true;
       readonly present: readonly string[];
