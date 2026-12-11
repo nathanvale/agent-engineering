@@ -110,7 +110,9 @@ tokenizer for every agent).
 ## Names
 Lesson: the template and kernel names checks refuse homographs and unrecorded
 words. Admitted by explicit instruction on 2026-11-24 and 2026-11-30 (names
-come from the taxonomy skill, not from asking).
+come from the taxonomy skill, not from asking). Front matter keys come from
+the repository glossary by explicit instruction on 2026-12-08 at 14:06 (approval
+of skills PR 57, which made `frontmatter-design` typed-only).
 
 ## Glossary words
 Lesson: the template's and kernel's names checks enforce the kernel and
