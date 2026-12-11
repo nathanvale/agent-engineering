@@ -1,5 +1,6 @@
 ---
-status: proposed
+status: accepted
+supersedes: 0001-local-state-and-domain-storage-boundaries.md
 ---
 
 # Suite folder named after the maintainer's domain
@@ -8,7 +9,7 @@ status: proposed
 
 ADR 0001 reserves one suite folder in each XDG base directory for first-party commands and agent coordination: `<base>/my-agent-dojo/`. Every first-party command keeps its files at `<base>/my-agent-dojo/<command>/`, and agent coordination lives at `<base>/my-agent-dojo/agent-coordination/`.
 
-The maintainer now wants that folder named after the maintainer's own domain, `nathanvale.com`, so that first-party tool state sits at, for example, `$XDG_STATE_HOME/nathanvale.com/<command>/`. The maintainer stated this on 11 December 2026: "local state should be ~/.local/state/nathanvale.com" and "change the ADR to use nathanvale.com". A first-party web app already writes its chat state at `$XDG_STATE_HOME/nathanvale.com/books-web/` on the maintainer's say-so while this ADR is proposed.
+The maintainer now wants that folder named after the maintainer's own domain, `nathanvale.com`, so that first-party tool state sits at, for example, `$XDG_STATE_HOME/nathanvale.com/<command>/`. The maintainer stated this on 11 December 2026: "local state should be ~/.local/state/nathanvale.com" and "change the ADR to use nathanvale.com". A first-party web app already writes its chat state at `$XDG_STATE_HOME/nathanvale.com/books-web/` on the maintainer's say-so.
 
 Four facts bear on the decision:
 
@@ -37,11 +38,11 @@ Decision question: what single name should the reserved suite folder carry in ea
 
 ## Decision
 
-**Decision authority:** Nathan (project maintainer).
+**Decision authority:** Nathan (project maintainer). Accepted by Nathan on 11 December 2026.
 
-We propose **Option B** because it best satisfies owner clarity and namespace safety, carries no new identifying data into public files, and changes only one rule (the suite-root name) while the slug grammar stays as it is.
+We choose **Option B** because it best satisfies owner clarity and namespace safety, carries no new identifying data into public files, and changes only one rule (the suite-root name) while the slug grammar stays as it is.
 
-If accepted, this ADR supersedes ADR 0001 and replaces it in full, with these changes:
+This ADR supersedes ADR 0001 and replaces it in full, with these changes:
 
 1. **Suite folder.** Wherever ADR 0001 says `<base>/my-agent-dojo/`, read `<base>/nathanvale.com/`, in all five XDG base directories and in the runtime directory (`<runtime>/nathanvale.com/agent-coordination/coordinator-lease.lock`). The target layout, four storage layers, data versus state, two sides of agent work, glossary ownership, and every other rule of ADR 0001 stay as they are.
 2. **Suite-root name rule.** The suite root is the one folder that may contain a dot. Its name is exactly `nathanvale.com`: lowercase, one registered domain the maintainer controls, no leading dot, no path separator. Every `<command>`, `<package-suite>`, and `<coordinator-slug>` under it still matches `^[a-z0-9][a-z0-9-]*$`. ADR 0001's phrase "lowercase, non-dotted suite root" becomes "lowercase suite root named after the maintainer's domain".
@@ -54,7 +55,7 @@ If accepted, this ADR supersedes ADR 0001 and replaces it in full, with these ch
 
 The `xdg` skill is owned by `nathanvale/skills` (routed by the maintainer's skills owner map). Its line "Namespace each tool under a lowercase, non-dotted subdirectory" forbids this name. This ADR proposes, and does not make, one exception in that skill: a suite root may be a lowercase registered domain the operator controls (for example `nathanvale.com`), while app, component, and command folders stay lowercase and non-dotted. That skill change is a separate pull request in `nathanvale/skills` after acceptance.
 
-### Fallout in this repository (follow-up, not in this change)
+### Fallout in this repository (follow-up changes)
 
 | File | What changes |
 | --- | --- |
@@ -63,10 +64,10 @@ The `xdg` skill is owned by `nathanvale/skills` (routed by the maintainer's skil
 | `tests/copy-home.test.ts` | The malformed-lease test writes to `$XDG_STATE_HOME/my-agent-dojo/agent-coordination/...`. It moves to the new root, and a new test proves a lease under the old root still counts during migration. |
 | `tests/support/copy-home-loss-fixture.ts` | The paused-lease fixture path (`state/my-agent-dojo/agent-coordination/open-source/coordinators/coord-09`) moves to `state/nathanvale.com/...`. |
 | `GLOSSARY.md` | The opening line keeps `my-agent-dojo` as the ecosystem name. The suite-root entry gains the domain-style suite root and the rule that only the suite root may contain a dot. |
-| `docs/adr/0001-local-state-and-domain-storage-boundaries.md` | On acceptance only: `status: superseded` and `superseded_by: 0005-suite-folder-named-after-the-maintainer-domain.md`; body preserved. |
+| `docs/adr/0001-local-state-and-domain-storage-boundaries.md` | Done in the acceptance change: `status: superseded` and `superseded_by: 0005-suite-folder-named-after-the-maintainer-domain.md`; body preserved. |
 | `docs/adr/0002-coordinator-leases-and-retention.md` | No edit (accepted). Its paths read through point 5. Its References gain no link, because it is unchanged. |
 | `docs/adr/0004-where-agent-copies-live.md` | Proposed, so it may be edited: kinds 5 and 8 in its home table name `my-agent-dojo` paths and change to `nathanvale.com`. |
-| This ADR | On acceptance: `status: accepted` and `supersedes: 0001-local-state-and-domain-storage-boundaries.md`. |
+| This ADR | Done in the acceptance change: `status: accepted` and `supersedes: 0001-local-state-and-domain-storage-boundaries.md`. |
 
 Outside this repository, files naming `my-agent-dojo` today: `bun-typescript-template` (12 files, including its folder check), `agent-doorway` (10), `skills` (8), `agent-gates` (2), and the machine-setup repository (3). Each gets its own follow-up after acceptance. `.changeset/2026-11-24-kernel-pin-1f871cf.md` records that `agent-cli-kernel` keeps its diagnostics log under the suite folder; a search of that repository's source found no `my-agent-dojo` text, so where its path comes from is checked in the kernel follow-up.
 
