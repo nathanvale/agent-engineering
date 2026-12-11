@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: 0005-suite-folder-named-after-the-maintainer-domain.md
 ---
 
 # Local state and domain storage boundaries
