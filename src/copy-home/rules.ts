@@ -16,7 +16,7 @@ export type HomeRole =
   | "exception"
   | "unmatched";
 
-export type FindingKind =
+type FindingKind =
   | "stray-copy"
   | "stray-worktree"
   | "expired-throwaway"
@@ -51,7 +51,7 @@ export type CopyRecord = {
   readonly loss: LossResult;
 };
 
-export type CheckSummary = {
+type CheckSummary = {
   readonly byHome: Readonly<Record<string, number>>;
   readonly byKind: Readonly<Record<string, number>>;
 };
@@ -257,7 +257,7 @@ export function parseLsRemoteShas(stdout: string): readonly string[] {
   return [...shas];
 }
 
-export type CatFileBatchCheckParsed =
+type CatFileBatchCheckParsed =
   | {
       readonly ok: true;
       readonly present: readonly string[];
@@ -290,7 +290,7 @@ export function parseCatFileBatchCheck(
   return { ok: true, present, anyMissing };
 }
 
-export type PeelCommitsParsed =
+type PeelCommitsParsed =
   | {
       readonly ok: true;
       readonly peeled: ReadonlyMap<string, string>;
