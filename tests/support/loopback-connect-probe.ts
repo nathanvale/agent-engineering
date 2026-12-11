@@ -6,12 +6,6 @@ const loopbackSkipReason = "loopback connect refused by sandbox";
 
 const loopbackSkipNotice = `needs-loopback: skipped, ${loopbackSkipReason}`;
 
-type ShouldSkipLoopbackOptions = {
-  readonly probe?: () => Promise<boolean>;
-  readonly env?: Readonly<Record<string, string | undefined>>;
-  readonly report?: (line: string) => void;
-};
-
 function startLoopbackListener() {
   try {
     return Bun.listen({
@@ -65,7 +59,11 @@ function probeLoopbackConnect(
 }
 
 export async function shouldSkipLoopback(
-  options: ShouldSkipLoopbackOptions = {},
+  options: {
+    readonly probe?: () => Promise<boolean>;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+    readonly report?: (line: string) => void;
+  } = {},
 ): Promise<boolean> {
   const probe = options.probe ?? probeLoopbackConnect;
   const env = options.env ?? process.env;
