@@ -55,11 +55,11 @@ Each is its own skill home, for the same reason as rule 2: its plugins ship thei
 - **The connectors plugin.** The maintainer, 25 November 2026 at 14:32 AEDT: "Yes, the exception".
 - **agent-tools**: every plugin from the `nathanvale/agent-tools` marketplace (for example `reminders`), whatever its plugin name. The maintainer, 12 December 2026 at 09:46 AEDT: "happy to have a new one for just tools, which will ... eventually ... retire connectors." Each such plugin is bound by the cross-harness plugin contract, including its install and manifest bullets. When agent-tools absorbs the connectors plugin, a new ADR retires the connectors exception.
 
-### Cross-harness plugin contract (ADR 0003's, extended to named-exception plugins)
+### Cross-harness plugin contract (ADR 0003's, extended to agent-tools plugins)
 
 - **Zero floating skills.** No `SKILL.md` sits in any harness user skills folder.
-- **Installed in all three harnesses.** Each plugin home from rules 3 to 5, and each plugin of a named exception, is installed in Claude Code, Codex, and Antigravity.
-- **Dual static manifests.** Each plugin home from rules 3 to 5, and each plugin of a named exception, carries `.claude-plugin/plugin.json` (Claude Code and Codex) and `plugin.json` (Antigravity).
+- **Installed in all three harnesses.** Each plugin home from rules 3 to 5, and each agent-tools plugin, is installed in Claude Code, Codex, and Antigravity.
+- **Dual static manifests.** Each plugin home from rules 3 to 5, and each agent-tools plugin, carries `.claude-plugin/plugin.json` (Claude Code and Codex) and `plugin.json` (Antigravity).
 - **Dual typed-only markers.** Each typed-only skill sets `disable-model-invocation: true` in `SKILL.md` frontmatter (Claude Code and Antigravity) and `policy.allow_implicit_invocation: false` in `agents/openai.yaml` (Codex).
 - **Enabled plugins for typed-only skills.** A turned-off Antigravity or Codex plugin's skills cannot be invoked by typing, so typed-only skills never sit in one.
 - **Project-only wiring.** Claude Code enables a project-group plugin in `.claude/settings.local.json`. Codex sets `enabled = false` in user settings and `enabled = true` in the trusted project's `.codex/config.toml`. Antigravity loads a plugin folder placed in the project's `.agents/plugins/`.
@@ -68,17 +68,17 @@ Each is its own skill home, for the same reason as rule 2: its plugins ship thei
 ## Changes from ADR 0003
 
 - A second named exception, agent-tools: every plugin from the `nathanvale/agent-tools` marketplace, bound to the cross-harness plugin contract.
-- The contract's install and manifest bullets cover each plugin of a named exception, not only plugin homes from rules 3 to 5.
+- The contract's install and manifest bullets cover each agent-tools plugin, not only plugin homes from rules 3 to 5.
 - The intent that agent-tools absorbs the connectors plugin, retired by a new ADR.
 - Drivers 6 and 7, and driver 2 also covers tools.
-- The guard's `outside-home` rule admits both named exceptions, matching agent-tools by marketplace source, and `missing-manifest` also covers each plugin of a named exception.
+- The guard's `outside-home` rule admits both named exceptions, matching agent-tools by marketplace source, and `missing-manifest` also covers each agent-tools plugin.
 - One new revisit trigger and one new open question (Gemini).
 
 ## Consequences
 
 - **Positive.** Tool plugins keep each skill in the same release as the tool it calls. The guard checks one plugin name (connectors) and one marketplace source (agent-tools) instead of judging plugins. The path to one tool home is recorded.
-- **Negative.** Two tool homes exist until absorption. Each named-exception plugin, the connectors plugin included, must carry two manifests and be installed in all three harnesses.
-- **Neutral.** Rules 1 to 5 and the private mapping stay as ADR 0003 set them. The contract keeps ADR 0003's bullets; only the install and manifest bullets widen to named-exception plugins.
+- **Negative.** Two tool homes exist until absorption. Each agent-tools plugin carries two manifests and is installed in all three harnesses.
+- **Neutral.** Rules 1 to 5 and the private mapping stay as ADR 0003 set them. The contract keeps ADR 0003's bullets; only the install and manifest bullets widen to agent-tools plugins.
 
 ## Options and tradeoffs
 
@@ -121,7 +121,7 @@ ADR 0003's guard, with its seven rules, exits non-zero on any failure; its place
 
 - `floating-skill`: a `SKILL.md` in any harness's user skills folder (Claude Code, the shared agents folder, Codex, or Antigravity).
 - `outside-home`: a plugin skill outside the plugin homes and the two named exceptions, matched as the plugin named `connectors` and any plugin whose marketplace source is `nathanvale/agent-tools`.
-- `missing-manifest`: a plugin home from rules 3 to 5, or a plugin of a named exception, that lacks `.claude-plugin/plugin.json` or `plugin.json`.
+- `missing-manifest`: a plugin home from rules 3 to 5, or an agent-tools plugin, that lacks `.claude-plugin/plugin.json` or `plugin.json`.
 - `name-clash`: a repository skill that shares a name with a plugin skill.
 - `typed-drift`: a declared typed-only skill missing either typed-only marker.
 - `auto-drift`: an automatic skill that carries either typed-only marker.
