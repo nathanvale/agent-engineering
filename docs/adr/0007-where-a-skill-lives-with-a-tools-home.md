@@ -19,7 +19,7 @@ Decision question: where do skills of a plugin that ships its own command-line t
 3. **Trust-boundary and project isolation.** Public skills stay free of private context, project-group skills stay out of unrelated sessions, and no skill floats in a harness user skills folder.
 4. **Predictable invocation and listing budget.** Typed-only skills stay hidden from automatic model selection, remain invocable by name, and do not crowd out automatic skills.
 5. **Clear ownership for third-party skills.** Third-party skills stay separate from maintainer-authored skills so updates and licences remain easy to track.
-6. **Checkable homes.** The guard decides whether a skill is in a home by name, without judging what a plugin does.
+6. **Checkable homes.** The guard decides whether a skill is in a home by plugin name or marketplace source, without judging what a plugin does.
 7. **One home for tool plugins.** Plugins that ship their own command-line tool converge on one home over time.
 
 ## Considered options
@@ -53,13 +53,13 @@ The maintainer keeps the map from private plugin roles to plugin names privately
 Each is its own skill home, for the same reason as rule 2: its plugins ship their own command-line tool and its skills call that tool.
 
 - **The connectors plugin.** The maintainer, 25 November 2026 at 14:32 AEDT: "Yes, the exception".
-- **agent-tools** (`nathanvale/agent-tools`). The maintainer, 12 December 2026 at 09:46 AEDT: "happy to have a new one for just tools, which will ... eventually ... retire connectors." Each agent-tools plugin meets the cross-harness plugin contract. When agent-tools absorbs the connectors plugin, a new ADR retires the connectors exception.
+- **agent-tools**: every plugin from the `nathanvale/agent-tools` marketplace (for example `reminders`), whatever its plugin name. The maintainer, 12 December 2026 at 09:46 AEDT: "happy to have a new one for just tools, which will ... eventually ... retire connectors." Each such plugin is bound by the cross-harness plugin contract, including its install and manifest bullets. When agent-tools absorbs the connectors plugin, a new ADR retires the connectors exception.
 
-### Cross-harness plugin contract (unchanged from ADR 0003)
+### Cross-harness plugin contract (ADR 0003's, extended to named-exception plugins)
 
 - **Zero floating skills.** No `SKILL.md` sits in any harness user skills folder.
-- **Installed in all three harnesses.** Each plugin home (rules 3 to 5) is installed in Claude Code, Codex, and Antigravity.
-- **Dual static manifests.** Each plugin home carries `.claude-plugin/plugin.json` (Claude Code and Codex) and `plugin.json` (Antigravity).
+- **Installed in all three harnesses.** Each plugin home from rules 3 to 5, and each plugin of a named exception, is installed in Claude Code, Codex, and Antigravity.
+- **Dual static manifests.** Each plugin home from rules 3 to 5, and each plugin of a named exception, carries `.claude-plugin/plugin.json` (Claude Code and Codex) and `plugin.json` (Antigravity).
 - **Dual typed-only markers.** Each typed-only skill sets `disable-model-invocation: true` in `SKILL.md` frontmatter (Claude Code and Antigravity) and `policy.allow_implicit_invocation: false` in `agents/openai.yaml` (Codex).
 - **Enabled plugins for typed-only skills.** A turned-off Antigravity or Codex plugin's skills cannot be invoked by typing, so typed-only skills never sit in one.
 - **Project-only wiring.** Claude Code enables a project-group plugin in `.claude/settings.local.json`. Codex sets `enabled = false` in user settings and `enabled = true` in the trusted project's `.codex/config.toml`. Antigravity loads a plugin folder placed in the project's `.agents/plugins/`.
@@ -67,17 +67,18 @@ Each is its own skill home, for the same reason as rule 2: its plugins ship thei
 
 ## Changes from ADR 0003
 
-- A second named exception, agent-tools, bound to the cross-harness plugin contract.
+- A second named exception, agent-tools: every plugin from the `nathanvale/agent-tools` marketplace, bound to the cross-harness plugin contract.
+- The contract's install and manifest bullets cover each plugin of a named exception, not only plugin homes from rules 3 to 5.
 - The intent that agent-tools absorbs the connectors plugin, retired by a new ADR.
 - Drivers 6 and 7, and driver 2 also covers tools.
-- The guard's `outside-home` rule admits both named exceptions.
+- The guard's `outside-home` rule admits both named exceptions, matching agent-tools by marketplace source, and `missing-manifest` also covers each plugin of a named exception.
 - One new revisit trigger and one new open question (Gemini).
 
 ## Consequences
 
-- **Positive.** Tool plugins keep each skill in the same release as the tool it calls. The guard checks two names instead of judging plugins. The path to one tool home is recorded.
-- **Negative.** Two tool homes exist until absorption. Each agent-tools plugin carries two manifests and the per-harness wiring.
-- **Neutral.** Rules 1 to 5, the contract, and the private mapping stay as ADR 0003 set them.
+- **Positive.** Tool plugins keep each skill in the same release as the tool it calls. The guard checks one plugin name (connectors) and one marketplace source (agent-tools) instead of judging plugins. The path to one tool home is recorded.
+- **Negative.** Two tool homes exist until absorption. Each named-exception plugin, the connectors plugin included, must carry two manifests and be installed in all three harnesses.
+- **Neutral.** Rules 1 to 5 and the private mapping stay as ADR 0003 set them. The contract keeps ADR 0003's bullets; only the install and manifest bullets widen to named-exception plugins.
 
 ## Options and tradeoffs
 
@@ -88,12 +89,12 @@ Each is its own skill home, for the same reason as rule 2: its plugins ship thei
 | Trust-boundary and project isolation | Strong. Public agent-tools; connectors stays private. | Weak. Any tool plugin becomes a home without review. | Strong. |
 | Predictable invocation and listing budget | Strong. Same markers. | Moderate. Unreviewed homes may skip markers. | Strong. |
 | Clear ownership for third-party skills | Strong. Rule 4 unchanged. | Weak. A third-party tool plugin could claim home status. | Strong. |
-| Checkable homes | Strong. Two names. | Weak. The guard must judge "ships a tool". | Strong. |
-| One home for tool plugins | Partial until absorption, then strong. | Fails. Homes multiply. | Fails. No tool home. |
+| Checkable homes | Strong. One plugin name (connectors) and one marketplace source (agent-tools). | Weak. The guard must judge "ships a tool". | Strong. |
+| One home for tool plugins | Partial until absorption, then strong. | Fails. Homes multiply. | Weak. Retains only the connectors home; agent-tools stays outside. |
 
 ### Option A
 
-- **Good.** Keeps skills with their tools, stays checkable by name, and records the absorb-and-retire path.
+- **Good.** Keeps skills with their tools, stays checkable by plugin name and marketplace source, and records the absorb-and-retire path.
 - **Bad.** Each later tool home needs its own ADR.
 
 ### Option B
@@ -116,11 +117,11 @@ Each is its own skill home, for the same reason as rule 2: its plugins ship thei
 
 ### Implementation confirmation
 
-ADR 0003's guard, with its seven rules, exits non-zero on any failure; its placement stays open. Only `outside-home` changes:
+ADR 0003's guard, with its seven rules, exits non-zero on any failure; its placement stays open. Only `outside-home` and `missing-manifest` change:
 
 - `floating-skill`: a `SKILL.md` in any harness's user skills folder (Claude Code, the shared agents folder, Codex, or Antigravity).
-- `outside-home`: a plugin skill outside the plugin homes and the two named exceptions (the connectors plugin and agent-tools).
-- `missing-manifest`: a plugin home that lacks `.claude-plugin/plugin.json` or `plugin.json`.
+- `outside-home`: a plugin skill outside the plugin homes and the two named exceptions, matched as the plugin named `connectors` and any plugin whose marketplace source is `nathanvale/agent-tools`.
+- `missing-manifest`: a plugin home from rules 3 to 5, or a plugin of a named exception, that lacks `.claude-plugin/plugin.json` or `plugin.json`.
 - `name-clash`: a repository skill that shares a name with a plugin skill.
 - `typed-drift`: a declared typed-only skill missing either typed-only marker.
 - `auto-drift`: an automatic skill that carries either typed-only marker.
