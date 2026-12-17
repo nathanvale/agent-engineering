@@ -201,9 +201,10 @@ estimate by words.
 ### Names
 
 Choose every name (file, folder, symbol, test, setting, command, glossary word)
-with the `taxonomy-design` skill after reading the glossary, and
-`frontmatter-design` for a front matter key: one preferred term per concept,
-no homographs.
+with the `taxonomy-design` skill after reading the glossary, and a front
+matter key from the repository glossary: one preferred term per concept, no
+homographs. Run `/frontmatter-design` when a person asks; an agent cannot load
+it on its own.
 
 ### Glossary words
 
