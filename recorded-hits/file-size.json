@@ -1,0 +1,14 @@
+{
+  "config/template-rules.mjs": {
+    "lifetime": "temporary",
+    "reason": "Moving no-loose-source-with-subjects and its exemptFiles option into the shipped config/template-rules.mjs added 56 lines (552 to 608) while keeping the existing rules readable.",
+    "tokens": 5434,
+    "approved": "Issue #362 (SPEC-SRC r2, ticket 1): adding no-loose-source-with-subjects and its exemptFiles option to config/template-rules.mjs took it from 552 to 608 lines (5434 tokens) without shortening existing rule names."
+  },
+  "docs/adr/0002-coordinator-leases-and-retention.md": {
+    "lifetime": "temporary",
+    "reason": "Accepted ADR: its body is frozen, so it cannot be shortened or split; the template upgrade to 515efc7c brought the token limit after it was accepted. The hit ends when ADR 0006 supersedes ADR 0002.",
+    "tokens": 5267,
+    "approved": "Super Coordinator ruling, 12 December 2026 08:57 AEDT (rules v115), on the agent-engineering template upgrade to 515efc7c."
+  }
+}
