@@ -4,7 +4,7 @@ import type { GitDirs } from "./git-config.ts";
 
 const shaPattern = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i;
 
-export type LocalRefsResult =
+type LocalRefsResult =
   | {
       readonly ok: true;
       readonly hasStash: boolean;

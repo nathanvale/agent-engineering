@@ -11,7 +11,7 @@ import { join } from "node:path";
 import type { LocalShaStatus } from "../../src/copy-home/ancestry.ts";
 import { initFixtureRepo, runFixtureGit } from "./copy-home-loss-fixture.ts";
 
-export type NoExecutionCase = {
+type NoExecutionCase = {
   readonly name: string;
   readonly plant: (
     copyDir: string,

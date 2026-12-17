@@ -8,13 +8,13 @@ export type GitDirs = {
   readonly commonDir: string;
 };
 
-export type RemoteConfig = {
+type RemoteConfig = {
   readonly name: string;
   readonly url: string | undefined;
   readonly vcs: string | undefined;
 };
 
-export type InsteadOfRule = {
+type InsteadOfRule = {
   readonly base: string;
   readonly insteadOf: string;
 };
