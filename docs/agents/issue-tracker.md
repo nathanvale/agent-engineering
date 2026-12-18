@@ -2,9 +2,9 @@
 
 Issues for `<owner>/agent-engineering` live in GitHub Issues. Replace `<owner>` with the repository's GitHub owner, and name any tracker that syncs them.
 
-Write this repository's own lines above or below the Marked block. Bootstrap wrote the block, and the Template upgrade rewrites it; a check refuses a hand edit inside it.
-
 <!-- BEGIN:agent-repo-template-issue-tracker -->
+
+Bootstrap wrote this block, and the Template upgrade rewrites it; a check refuses a hand edit inside it. Write this repository's own lines above or below it.
 
 Specs, tickets and Wayfinder maps are GitHub issues; keep them out of the repository's files. Use `gh` for every operation. Labels are in [triage-labels.md](triage-labels.md); a problem met outside a task follows [support-tracker.md](support-tracker.md).
 

@@ -1,8 +1,8 @@
 # Domain docs
 
-Write this repository's own lines above or below the Marked block. Bootstrap wrote the block, and the Template upgrade rewrites it; a check refuses a hand edit inside it.
-
 <!-- BEGIN:agent-repo-template-domain-docs -->
+
+Bootstrap wrote this block, and the Template upgrade rewrites it; a check refuses a hand edit inside it. Write this repository's own lines above or below it.
 
 Read the repository's words and decisions before exploring the code, so your names and proposals match them.
 

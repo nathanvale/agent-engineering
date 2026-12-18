@@ -1,8 +1,8 @@
 # Support tracker
 
-Write this repository's own lines above or below the Marked block. Bootstrap wrote the block, and the Template upgrade rewrites it; a check refuses a hand edit inside it.
-
 <!-- BEGIN:agent-repo-template-support-tracker -->
+
+Bootstrap wrote this block, and the Template upgrade rewrites it; a check refuses a hand edit inside it. Write this repository's own lines above or below it.
 
 A support issue records a defect, weak test, stale doc or missing gate met outside a task, so it outlives the session. File one when a kernel or template command's output asks for it, or when the repository owner asks; the task keeps its own scope.
 
