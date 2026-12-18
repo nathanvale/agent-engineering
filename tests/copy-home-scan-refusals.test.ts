@@ -103,47 +103,50 @@ describe("copy-home error propagation without swallowed catches", () => {
     }
   });
 
-  test("runCopyHomeCheck reports scan-incomplete (EACCES) when a repository parent directory cannot be read", async () => {
-    const sandbox = realpathSync.native(testFolder("copy-home-scan-parent-"));
-    const reposDir = join(sandbox, "repos");
-    try {
-      mkdirSync(reposDir, { recursive: true });
-      chmodSync(reposDir, 0o000);
+  test.skipIf(process.platform === "darwin")(
+    "runCopyHomeCheck reports scan-incomplete (EACCES) when a repository parent directory cannot be read [skip: macOS realpath refuses an unreadable folder first, as root resolution]",
+    async () => {
+      const sandbox = realpathSync.native(testFolder("copy-home-scan-parent-"));
+      const reposDir = join(sandbox, "repos");
+      try {
+        mkdirSync(reposDir, { recursive: true });
+        chmodSync(reposDir, 0o300);
 
-      const homesFile = join(sandbox, "homes.json");
-      writeFileSync(
-        homesFile,
-        `${JSON.stringify({
-          version: 1,
-          repositories: [reposDir],
-          noCopy: [],
-          throwaway: [],
-          mirror: [],
-          toolOwned: [],
-          exceptions: [],
-        })}\n`,
-      );
+        const homesFile = join(sandbox, "homes.json");
+        writeFileSync(
+          homesFile,
+          `${JSON.stringify({
+            version: 1,
+            repositories: [reposDir],
+            noCopy: [],
+            throwaway: [],
+            mirror: [],
+            toolOwned: [],
+            exceptions: [],
+          })}\n`,
+        );
 
-      const outcome = await runCopyHomeCheck({
-        homesPath: homesFile,
-        checkRemote: false,
-        programs: makeRealProgramsCapability(),
-        envExecutable,
-      });
-      expect(outcome.ok).toBe(true);
-      if (!outcome.ok) return;
+        const outcome = await runCopyHomeCheck({
+          homesPath: homesFile,
+          checkRemote: false,
+          programs: makeRealProgramsCapability(),
+          envExecutable,
+        });
+        expect(outcome.ok).toBe(true);
+        if (!outcome.ok) return;
 
-      expect(outcome.report.complete).toBe(false);
-      expect(outcome.report.findings).toContainEqual({
-        kind: "scan-incomplete",
-        path: reposDir,
-        reason: "Cannot read repository parent (EACCES).",
-      });
-    } finally {
-      if (existsSync(reposDir)) chmodSync(reposDir, 0o755);
-      rmSync(sandbox, { recursive: true, force: true });
-    }
-  });
+        expect(outcome.report.complete).toBe(false);
+        expect(outcome.report.findings).toContainEqual({
+          kind: "scan-incomplete",
+          path: reposDir,
+          reason: "Cannot read repository parent (EACCES).",
+        });
+      } finally {
+        if (existsSync(reposDir)) chmodSync(reposDir, 0o755);
+        rmSync(sandbox, { recursive: true, force: true });
+      }
+    },
+  );
 
   test("runCopyHomeCheck reports scan-incomplete (ELOOP) for a symlink loop in a repository parent while skipping ENOENT broken symlinks", async () => {
     const sandbox = realpathSync.native(testFolder("copy-home-scan-eloop-"));
