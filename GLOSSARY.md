@@ -95,3 +95,15 @@ _Avoid_: findings error, check failure, non-zero clean exit
 **DOMAIN_COPY_HOME_INVALID_HOMES**:
 The refused, unchanged domain result returned by `copy-home check` with exit code 3 and no data when the `--homes` path is relative or the homes file cannot be read or validated as a version 1 copy homes JSON file.
 _Avoid_: config error, bad homes file, invalid input (unqualified)
+
+<!-- BEGIN:agent-repo-template-glossary -->
+
+## Template words
+
+Bootstrap wrote these words, and the Template upgrade rewrites them; a check refuses a hand edit inside this Marked block. Write this repository's own words above it.
+
+**ADR**:
+An architecture decision record under `docs/adr/` capturing a hard-to-reverse
+design decision and its trade-offs.
+
+<!-- END:agent-repo-template-glossary -->

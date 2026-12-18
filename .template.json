@@ -1,9 +1,18 @@
 {
   "name": "agent-engineering",
-  "templateRevision": "515efc7cda4e8ffb81af6f6238c85fdae6d7277c",
+  "templateRevision": "ed24675f271a50ff5c95eded5983cbf78af0f0e1",
   "templateDirty": false,
   "sourcePacket": "https://github.com/nathanvale/agent-engineering",
-  "codingStandardsBlockSha256": "113808b401f32e86b529a9b5896a0680dafcf23c4b52b7e06182cd35dc9c5df2",
-  "checkRoutesBlockSha256": "429fddc173152eb63e86bd65be9dfd9ea903dea61812ea3fb4b5182edcdd9091",
-  "namingRoutesBlockSha256": "1f55f958f00e0fe448c3fbac33f2e288e4630ac3b9b19555b087ed828d038f43"
+  "codingStandardsBlockSha256": "a4682171e8f5fdef55b7a66942259746e56a28b2fbe2b6d537d1da0bd61f6650",
+  "checkRoutesBlockSha256": "b323aa5f2ebc3e32ceae6f2f46c1ab07bba5588942946b2263af60a038bb784c",
+  "namingRoutesBlockSha256": "64f897950c4c421cf0aeb17377bb673bc7d42e544256443c0c2d12a1dc124b70",
+  "upgradeRoutesBlockSha256": "6a05c44891c5219b69cd83f726824f7879d8b2dd6f6044061dbc4384ee19ac60",
+  "agentSkillsBlockSha256": "17a55d73ebe3f7eb3c2d459482b972f0d9e51d549e348a95de0276ff58ffff02",
+  "pullRequestsBlockSha256": "628ea1c61bee4a24253395b4a3fb5e848124ce46c80c98816abb048dff59ebf8",
+  "issueTrackerBlockSha256": "cf612d2462b48bb390f819953e15573fa891ba8e42375d65cd36aa38bf848da7",
+  "supportTrackerBlockSha256": "d0c04bcd313476a97c04c00e569c3513d07a517045fcd3420b4d54a9617f280b",
+  "triageLabelsBlockSha256": "5659e6e3aa9072bc3e1beb4203235050228e94d4eed2fe6c0476eb5cedd996dc",
+  "domainDocsBlockSha256": "2946546427d7480de7550202895a6d77825971591db439c3fb82eeab771f4816",
+  "pullRequestRulesBlockSha256": "f23184757c4b682f92d8334fd812c1c6d393a4118de787e792f16ab1bca00b1b",
+  "glossaryBlockSha256": "4cc37fbe734c91a9de094ca3032e6c3fa578452f93a23ded5302901c2eb94b67"
 }
