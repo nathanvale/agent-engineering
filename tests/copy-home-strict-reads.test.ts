@@ -157,9 +157,10 @@ describe("copy-home strict UTF-8 reads and NUL-delimited gitlink listing", () =>
     try {
       const repoDir = join(sandbox, "repo");
       initFixtureRepo(repoDir);
-      const dirs = resolveGitDirs(repoDir, "clone");
-      expect(dirs).toBeDefined();
-      if (dirs === undefined) throw new Error("Expected resolved git dirs");
+      const resolved = resolveGitDirs(repoDir, "clone");
+      expect(resolved.ok).toBe(true);
+      if (!resolved.ok) throw new Error("Expected resolved git dirs");
+      const { dirs } = resolved;
 
       const globalBad = join(sandbox, "global-bad");
       process.env.GIT_CONFIG_GLOBAL = globalBad;
@@ -206,9 +207,10 @@ describe("copy-home strict UTF-8 reads and NUL-delimited gitlink listing", () =>
     try {
       const repoDir = join(sandbox, "repo");
       initFixtureRepo(repoDir);
-      const dirs = resolveGitDirs(repoDir, "clone");
-      expect(dirs).toBeDefined();
-      if (dirs === undefined) throw new Error("Expected resolved git dirs");
+      const resolved = resolveGitDirs(repoDir, "clone");
+      expect(resolved.ok).toBe(true);
+      if (!resolved.ok) throw new Error("Expected resolved git dirs");
+      const { dirs } = resolved;
 
       const packedPath = join(dirs.commonDir, "packed-refs");
       for (const sample of invalidUtf8Cases) {
@@ -254,7 +256,10 @@ describe("copy-home strict UTF-8 reads and NUL-delimited gitlink listing", () =>
 
       const git = createGitRunner(makeProgramsCapability(), envExecutable);
       const links = await git.stageGitlinks(parentRepo);
-      expect([...links]).toContain(subName);
+      expect(links.ok).toBe(true);
+      if (links.ok) {
+        expect([...links.paths]).toContain(subName);
+      }
     } finally {
       rmSync(sandbox, { recursive: true, force: true });
     }

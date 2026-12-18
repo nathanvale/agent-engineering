@@ -25,7 +25,7 @@ import {
   type ResolvedRoot,
   throwawayUnitDir,
 } from "./rules.ts";
-import { type DetectedCopy, safeLstat, walkAllTargets } from "./walk.ts";
+import { type DetectedCopy, readLstat, walkAllTargets } from "./walk.ts";
 
 type RegisteredWorktreeInfo = {
   readonly mainCheckout: string;
@@ -75,31 +75,59 @@ function tryRealpath(
   }
 }
 
+function collectMainCheckoutEntry(
+  entryPath: string,
+  mainCheckouts: Set<string>,
+  findings: Finding[],
+): void {
+  const resolved = tryRealpath(entryPath);
+  if (!resolved.ok) {
+    if (resolved.code !== "ENOENT" && resolved.code !== "ENOTDIR") {
+      findings.push({
+        kind: "scan-incomplete",
+        path: entryPath,
+        reason: `Cannot resolve path (${resolved.code ?? "error"}).`,
+      });
+    }
+    return;
+  }
+  const real = resolved.path;
+  if (
+    readLstat(real, findings)?.isDirectory() &&
+    readLstat(join(real, ".git"), findings)?.isDirectory()
+  ) {
+    mainCheckouts.add(real);
+  }
+}
+
 function collectMainCheckoutsInParent(
   parent: string,
   mainCheckouts: Set<string>,
+  findings: Finding[],
 ): void {
   const read = readDirectoryEntries(parent);
-  if (!read.ok) return;
-  for (const name of read.entries) {
-    const resolved = tryRealpath(join(parent, name));
-    if (!resolved.ok) continue;
-    const real = resolved.path;
-    if (
-      safeLstat(real)?.isDirectory() &&
-      safeLstat(join(real, ".git"))?.isDirectory()
-    ) {
-      mainCheckouts.add(real);
+  if (!read.ok) {
+    if (read.code !== "ENOENT" && read.code !== "ENOTDIR") {
+      findings.push({
+        kind: "scan-incomplete",
+        path: parent,
+        reason: `Cannot read repository parent (${read.code ?? "error"}).`,
+      });
     }
+    return;
+  }
+  for (const name of read.entries) {
+    collectMainCheckoutEntry(join(parent, name), mainCheckouts, findings);
   }
 }
 
 function discoverMainCheckouts(
   repoParents: readonly string[],
+  findings: Finding[],
 ): readonly string[] {
   const mainCheckouts = new Set<string>();
   for (const parent of repoParents) {
-    collectMainCheckoutsInParent(parent, mainCheckouts);
+    collectMainCheckoutsInParent(parent, mainCheckouts, findings);
   }
   return [...mainCheckouts];
 }
@@ -108,18 +136,45 @@ async function collectExemptSubmodules(
   mainCheckout: string,
   git: GitRunner,
   exemptSubmodules: Set<string>,
+  findings: Finding[],
 ): Promise<void> {
   const gitmodulesFile = join(mainCheckout, ".gitmodules");
-  if (!safeLstat(gitmodulesFile)?.isFile()) return;
+  if (!readLstat(gitmodulesFile, findings)?.isFile()) return;
   const [listedPaths, stageGitlinks] = await Promise.all([
     git.gitmodulesPaths(mainCheckout, gitmodulesFile),
     git.stageGitlinks(mainCheckout),
   ]);
-  for (const relPath of listedPaths) {
-    if (!stageGitlinks.has(relPath)) continue;
+  if (!listedPaths.ok) {
+    findings.push({
+      kind: "scan-incomplete",
+      path: gitmodulesFile,
+      reason: listedPaths.reason,
+    });
+    return;
+  }
+  if (!stageGitlinks.ok) {
+    findings.push({
+      kind: "scan-incomplete",
+      path: mainCheckout,
+      reason: stageGitlinks.reason,
+    });
+    return;
+  }
+  for (const relPath of listedPaths.paths) {
+    if (!stageGitlinks.paths.has(relPath)) continue;
     const full = join(mainCheckout, relPath);
     const resolved = tryRealpath(full);
-    exemptSubmodules.add(resolved.ok ? resolved.path : full);
+    if (resolved.ok) {
+      exemptSubmodules.add(resolved.path);
+    } else if (resolved.code === "ENOENT" || resolved.code === "ENOTDIR") {
+      exemptSubmodules.add(full);
+    } else {
+      findings.push({
+        kind: "scan-incomplete",
+        path: full,
+        reason: `Cannot resolve submodule path (${resolved.code ?? "error"}).`,
+      });
+    }
   }
 }
 
@@ -130,15 +185,15 @@ async function collectRegisteredWorktrees(
   findings: Finding[],
 ): Promise<void> {
   const worktrees = await git.worktreeList(mainCheckout);
-  if (worktrees === undefined) {
+  if (!worktrees.ok) {
     findings.push({
       kind: "scan-incomplete",
       path: mainCheckout,
-      reason: "git worktree list failed.",
+      reason: worktrees.reason,
     });
     return;
   }
-  for (const entry of worktrees) {
+  for (const entry of worktrees.entries) {
     if (entry.bare) continue;
     const resolved = tryRealpath(entry.path);
     if (!resolved.ok) {
@@ -306,13 +361,21 @@ export async function runCopyHomeCheck(options: {
   const lossCache = createLossRunCache();
   const lossDeadlines = options.lossDeadlines ?? defaultLossDeadlines;
   const findings: Finding[] = [...loaded.initialFindings];
-  const mainCheckoutsList = discoverMainCheckouts(loaded.repositories);
+  const mainCheckoutsList = discoverMainCheckouts(
+    loaded.repositories,
+    findings,
+  );
   const mainCheckouts = new Set(mainCheckoutsList);
   const exemptSubmodules = new Set<string>();
   const registeredWorktrees = new Map<string, RegisteredWorktreeInfo>();
 
   for (const mainCheckout of mainCheckoutsList) {
-    await collectExemptSubmodules(mainCheckout, git, exemptSubmodules);
+    await collectExemptSubmodules(
+      mainCheckout,
+      git,
+      exemptSubmodules,
+      findings,
+    );
     await collectRegisteredWorktrees(
       mainCheckout,
       git,

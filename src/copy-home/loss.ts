@@ -247,11 +247,12 @@ async function assessGitCopy(params: {
     unknown.push("working tree not inspected");
   }
 
-  const dirs = resolveGitDirs(copyPath, kind);
-  if (dirs === undefined) {
-    unknown.push("cannot resolve repository git directory");
+  const resolvedDirs = resolveGitDirs(copyPath, kind);
+  if (!resolvedDirs.ok) {
+    unknown.push(resolvedDirs.reason);
     return;
   }
+  const { dirs } = resolvedDirs;
 
   const config = readCopyGitConfig(dirs);
   if (!config.ok) {
