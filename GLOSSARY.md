@@ -12,7 +12,7 @@ _Avoid_: space, tenant, workspace (when a trust boundary is meant)
 
 **Domain home**:
 The private Git repository that holds one private domain's durable wiki, instructions, optional domain CLI, links to skill repositories, and private terms, excluding raw run logs and live scratch.
-_Avoid_: home repo (unqualified), vault
+_Avoid_: home repo (unqualified), knowledge vault
 
 **Harness state**:
 Vendor-owned local storage written by one agent harness (such as transcripts, vendor scratch, and native board data) that belongs solely to that harness.

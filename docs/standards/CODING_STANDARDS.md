@@ -227,13 +227,13 @@ follow or cite it.
   `op://<vault id>/<item id>/<field>` (IDs survive a rename, names do not).
   Code, config, skills, docs and tests refer to the item by its plain label,
   never by ID or by name.
-- No vault, item or account ID in any repository, public or private: code,
-  config, skills, docs, tests or commit messages. A repository names a plain
-  label; the label-to-reference map lives on each machine in
+- No 1Password vault, item or account ID in any repository, public or
+  private: code, config, skills, docs, tests or commit messages. A repository
+  names a plain label; the label-to-reference map lives on each machine in
   `$XDG_CONFIG_HOME/<suite>/<tool>/` (folder `0700`, file `0600`) and shows the
   readable name beside each ID.
-- Exempt: fixture vaults that never reach 1Password, and fixed vault names that
-  are not IDs.
+- Exempt: fixture vaults that never reach 1Password, and fixed 1Password
+  vault names that are not IDs.
 - An ID found in a repository moves to a label in the next change to that
   repository; history is not rewritten.
 
