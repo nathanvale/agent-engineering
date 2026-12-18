@@ -1,5 +1,6 @@
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { decodeStrict } from "../../scripts/strict-text.ts";
 import type { GitDirs } from "./git-config.ts";
 
 const shaPattern = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i;
@@ -39,7 +40,9 @@ function readOptionalRegularFile(path: string): OptionalFileResult {
   try {
     const stat = lstatSync(path);
     if (stat.isSymbolicLink() || !stat.isFile()) return { status: "invalid" };
-    return { status: "present", content: readFileSync(path, "utf8") };
+    const decoded = decodeStrict(readFileSync(path));
+    if (decoded.kind === "not-utf8") return { status: "invalid" };
+    return { status: "present", content: decoded.text };
   } catch (error) {
     return errorCode(error) === "ENOENT"
       ? { status: "absent" }
@@ -134,12 +137,24 @@ function readLooseRefFile(
   refShas: Map<string, string>,
   symRefs: Map<string, string>,
 ): WalkResult {
-  let content: string;
+  let bytes: Uint8Array;
   try {
-    content = readFileSync(full, "utf8").trim();
-  } catch {
-    return { ok: false, reason: "cannot read loose ref" };
+    bytes = readFileSync(full);
+  } catch (error) {
+    const code = errorCode(error);
+    return {
+      ok: false,
+      reason:
+        code === undefined
+          ? "cannot read loose ref"
+          : `cannot read loose ref (${code})`,
+    };
   }
+  const decoded = decodeStrict(bytes);
+  if (decoded.kind === "not-utf8") {
+    return { ok: false, reason: "loose ref is not valid UTF-8" };
+  }
+  const content = decoded.text.trim();
   if (content.startsWith("ref:")) {
     const target = content.slice("ref:".length).trim();
     if (target.length === 0) {
@@ -166,8 +181,15 @@ function inspectLooseRefEntry(
   let childStat: ReturnType<typeof lstatSync>;
   try {
     childStat = lstatSync(full);
-  } catch {
-    return { ok: false, reason: "cannot read loose ref" };
+  } catch (error) {
+    const code = errorCode(error);
+    return {
+      ok: false,
+      reason:
+        code === undefined
+          ? "cannot read loose ref"
+          : `cannot read loose ref (${code})`,
+    };
   }
   if (childStat.isSymbolicLink()) {
     return { ok: false, reason: "cannot read loose ref" };
@@ -204,8 +226,15 @@ function walkLooseRefsDir(
   let entries: readonly string[];
   try {
     entries = readdirSync(dir);
-  } catch {
-    return { ok: false, reason: "cannot read loose refs directory" };
+  } catch (error) {
+    const code = errorCode(error);
+    return {
+      ok: false,
+      reason:
+        code === undefined
+          ? "cannot read loose refs directory"
+          : `cannot read loose refs directory (${code})`,
+    };
   }
 
   for (const name of entries) {

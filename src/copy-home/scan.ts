@@ -51,23 +51,40 @@ function codexWorktreesRoot(): string {
   return join(base, "worktrees");
 }
 
+function readDirectoryEntries(
+  dir: string,
+):
+  | { readonly ok: true; readonly entries: readonly string[] }
+  | { readonly ok: false; readonly code: string | undefined } {
+  try {
+    return { ok: true, entries: readdirSync(dir) };
+  } catch (error) {
+    return { ok: false, code: errorCode(error) };
+  }
+}
+
+function tryRealpath(
+  path: string,
+):
+  | { readonly ok: true; readonly path: string }
+  | { readonly ok: false; readonly code: string | undefined } {
+  try {
+    return { ok: true, path: realpathSync.native(path) };
+  } catch (error) {
+    return { ok: false, code: errorCode(error) };
+  }
+}
+
 function collectMainCheckoutsInParent(
   parent: string,
   mainCheckouts: Set<string>,
 ): void {
-  let entries: readonly string[];
-  try {
-    entries = readdirSync(parent);
-  } catch {
-    return;
-  }
-  for (const name of entries) {
-    let real: string;
-    try {
-      real = realpathSync.native(join(parent, name));
-    } catch {
-      continue;
-    }
+  const read = readDirectoryEntries(parent);
+  if (!read.ok) return;
+  for (const name of read.entries) {
+    const resolved = tryRealpath(join(parent, name));
+    if (!resolved.ok) continue;
+    const real = resolved.path;
     if (
       safeLstat(real)?.isDirectory() &&
       safeLstat(join(real, ".git"))?.isDirectory()
@@ -101,11 +118,8 @@ async function collectExemptSubmodules(
   for (const relPath of listedPaths) {
     if (!stageGitlinks.has(relPath)) continue;
     const full = join(mainCheckout, relPath);
-    try {
-      exemptSubmodules.add(realpathSync.native(full));
-    } catch {
-      exemptSubmodules.add(full);
-    }
+    const resolved = tryRealpath(full);
+    exemptSubmodules.add(resolved.ok ? resolved.path : full);
   }
 }
 
@@ -126,17 +140,16 @@ async function collectRegisteredWorktrees(
   }
   for (const entry of worktrees) {
     if (entry.bare) continue;
-    let realPath: string;
-    try {
-      realPath = realpathSync.native(entry.path);
-    } catch {
+    const resolved = tryRealpath(entry.path);
+    if (!resolved.ok) {
       findings.push({
         kind: "dangling-registration",
         path: entry.path,
-        reason: `Registered worktree of ${mainCheckout} is missing on disk.`,
+        reason: `Registered worktree of ${mainCheckout} is missing on disk (${resolved.code ?? "error"}).`,
       });
       continue;
     }
+    const realPath = resolved.path;
     if (realPath === mainCheckout) continue;
     if (entry.prunable) {
       findings.push({

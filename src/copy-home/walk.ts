@@ -29,12 +29,21 @@ function errorCode(error: unknown): string | undefined {
   return typeof code === "string" ? code : undefined;
 }
 
-export function safeLstat(path: string) {
+function tryLstat(
+  path: string,
+):
+  | { readonly ok: true; readonly stat: ReturnType<typeof lstatSync> }
+  | { readonly ok: false; readonly code: string | undefined } {
   try {
-    return lstatSync(path);
-  } catch {
-    return undefined;
+    return { ok: true, stat: lstatSync(path) };
+  } catch (error) {
+    return { ok: false, code: errorCode(error) };
   }
+}
+
+export function safeLstat(path: string) {
+  const result = tryLstat(path);
+  return result.ok ? result.stat : undefined;
 }
 
 function detectGitKind(

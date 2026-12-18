@@ -1,6 +1,7 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
+import { decodeStrict } from "../../scripts/strict-text.ts";
 import type { CopyKind } from "./rules.ts";
 
 export type GitDirs = {
@@ -64,12 +65,41 @@ function checkOptionalRegularFile(
   }
 }
 
-function isRegularDirectory(path: string): boolean {
+type StrictFileRead =
+  | { readonly ok: true; readonly text: string }
+  | {
+      readonly ok: false;
+      readonly reason: "missing" | "not-utf8" | "read-error";
+      readonly cause: unknown;
+    };
+
+function readStrictTextFile(path: string): StrictFileRead {
+  let bytes: Uint8Array;
+  try {
+    bytes = readFileSync(path);
+  } catch (error) {
+    return {
+      ok: false,
+      reason: errorCode(error) === "ENOENT" ? "missing" : "read-error",
+      cause: error,
+    };
+  }
+  const decoded = decodeStrict(bytes);
+  if (decoded.kind === "not-utf8") {
+    return { ok: false, reason: "not-utf8", cause: decoded.cause };
+  }
+  return { ok: true, text: decoded.text };
+}
+
+function checkDirectory(path: string): "directory" | "absent" | "invalid" {
   try {
     const stat = lstatSync(path);
-    return !stat.isSymbolicLink() && stat.isDirectory();
-  } catch {
-    return false;
+    return !stat.isSymbolicLink() && stat.isDirectory()
+      ? "directory"
+      : "invalid";
+  } catch (error) {
+    const code = errorCode(error);
+    return code === "ENOENT" || code === "ENOTDIR" ? "absent" : "invalid";
   }
 }
 
@@ -78,34 +108,28 @@ function resolveCommonDir(gitDir: string): string | undefined {
   const status = checkOptionalRegularFile(commonDirFile);
   if (status === "invalid") return undefined;
   if (status === "absent") return gitDir;
-  try {
-    const relCommon = readFileSync(commonDirFile, "utf8").trim();
-    if (relCommon.length === 0) return undefined;
-    const commonDir = isAbsolute(relCommon)
-      ? relCommon
-      : resolve(gitDir, relCommon);
-    return isRegularDirectory(commonDir) ? commonDir : undefined;
-  } catch {
-    return undefined;
-  }
+  const read = readStrictTextFile(commonDirFile);
+  if (!read.ok) return undefined;
+  const relCommon = read.text.trim();
+  if (relCommon.length === 0) return undefined;
+  const commonDir = isAbsolute(relCommon)
+    ? relCommon
+    : resolve(gitDir, relCommon);
+  return checkDirectory(commonDir) === "directory" ? commonDir : undefined;
 }
 
 function resolveWorktreeGitDir(repoPath: string): string | undefined {
   const dotGit = join(repoPath, ".git");
   if (checkOptionalRegularFile(dotGit) !== "present") return undefined;
-  let content: string;
-  try {
-    content = readFileSync(dotGit, "utf8");
-  } catch {
-    return undefined;
-  }
-  const match = /^gitdir:\s*(.+)$/m.exec(content);
+  const read = readStrictTextFile(dotGit);
+  if (!read.ok) return undefined;
+  const match = /^gitdir:\s*(.+)$/m.exec(read.text);
   const rawTarget = match?.[1]?.trim();
   if (rawTarget === undefined || rawTarget.length === 0) return undefined;
   const gitDir = isAbsolute(rawTarget)
     ? rawTarget
     : resolve(repoPath, rawTarget);
-  return isRegularDirectory(gitDir) ? gitDir : undefined;
+  return checkDirectory(gitDir) === "directory" ? gitDir : undefined;
 }
 
 export function resolveGitDirs(
@@ -114,10 +138,10 @@ export function resolveGitDirs(
 ): GitDirs | undefined {
   let gitDir: string | undefined;
   if (kind === "bare") {
-    gitDir = isRegularDirectory(repoPath) ? repoPath : undefined;
+    gitDir = checkDirectory(repoPath) === "directory" ? repoPath : undefined;
   } else if (kind === "clone") {
     const candidate = join(repoPath, ".git");
-    gitDir = isRegularDirectory(candidate) ? candidate : undefined;
+    gitDir = checkDirectory(candidate) === "directory" ? candidate : undefined;
   } else {
     gitDir = resolveWorktreeGitDir(repoPath);
   }
@@ -309,16 +333,25 @@ function globalGitConfigPaths(): readonly string[] {
   return [join(home, ".gitconfig"), join(xdgConfig, "git", "config")];
 }
 
-function readGlobalInsteadOfRules(): readonly InsteadOfRule[] {
+type GlobalInsteadOfResult =
+  | { readonly ok: true; readonly rules: readonly InsteadOfRule[] }
+  | { readonly ok: false; readonly reason: string };
+
+function readGlobalInsteadOfRules(): GlobalInsteadOfResult {
   const rules: InsteadOfRule[] = [];
   for (const path of globalGitConfigPaths()) {
-    let text: string;
-    try {
-      text = readFileSync(path, "utf8");
-    } catch {
-      continue;
+    const read = readStrictTextFile(path);
+    if (!read.ok) {
+      if (read.reason === "missing") continue;
+      return {
+        ok: false,
+        reason:
+          read.reason === "not-utf8"
+            ? "global git config is not valid UTF-8"
+            : "cannot read global git config",
+      };
     }
-    for (const entry of parseGitConfigText(text)) {
+    for (const entry of parseGitConfigText(read.text)) {
       if (
         entry.section === "url" &&
         entry.subsection !== undefined &&
@@ -329,7 +362,7 @@ function readGlobalInsteadOfRules(): readonly InsteadOfRule[] {
       }
     }
   }
-  return rules;
+  return { ok: true, rules };
 }
 
 function collectCopyConfigFiles(dirs: GitDirs): readonly string[] | undefined {
@@ -406,22 +439,31 @@ export function readCopyGitConfig(dirs: GitDirs): ParsedCopyGitConfig {
     return { ok: false, reason: "cannot read repository git config" };
   }
 
+  const globalRules = readGlobalInsteadOfRules();
+  if (!globalRules.ok) {
+    return globalRules;
+  }
+
   const acc: ConfigAccumulator = {
     hasPartialClone: false,
     hasUnsupportedRefStorage: false,
     hasInclude: false,
     remoteMap: new Map(),
-    insteadOfRules: [...readGlobalInsteadOfRules()],
+    insteadOfRules: [...globalRules.rules],
   };
 
   for (const configFile of configFiles) {
-    let content: string;
-    try {
-      content = readFileSync(configFile, "utf8");
-    } catch {
-      return { ok: false, reason: "cannot read repository git config" };
+    const read = readStrictTextFile(configFile);
+    if (!read.ok) {
+      return {
+        ok: false,
+        reason:
+          read.reason === "not-utf8"
+            ? "repository git config is not valid UTF-8"
+            : "cannot read repository git config",
+      };
     }
-    for (const entry of parseGitConfigText(content)) {
+    for (const entry of parseGitConfigText(read.text)) {
       applyConfigEntry(entry, acc);
     }
   }

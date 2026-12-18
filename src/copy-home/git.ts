@@ -3,6 +3,7 @@ import type {
   ProgramResult,
   ProgramsCapability,
 } from "agent-cli-kernel";
+import { gitPathList } from "../../scripts/branch-changes.ts";
 import {
   parseCatFileBatchCheck,
   parseGitmodulesPaths,
@@ -123,6 +124,10 @@ export type GitRunner = {
 
 const utf8Encoder = new TextEncoder();
 
+type ExecGitResult =
+  | { readonly ok: true; readonly result: ProgramResult }
+  | { readonly ok: false; readonly cause?: unknown };
+
 export function createGitRunner(
   programs: ProgramsCapability,
   envExecutable: ParsedPath | undefined,
@@ -134,10 +139,12 @@ export function createGitRunner(
     gitArgs: readonly string[],
     timeoutMilliseconds = localGitTimeoutMs,
     input?: Uint8Array,
-  ): Promise<ProgramResult | undefined> {
-    if (envExecutable === undefined || gitExecutable === null) return undefined;
+  ): Promise<ExecGitResult> {
+    if (envExecutable === undefined || gitExecutable === null) {
+      return { ok: false };
+    }
     try {
-      return await programs.inspect({
+      const result = await programs.inspect({
         executable: envExecutable,
         args: [...envArgs, gitExecutable, "--no-optional-locks", ...gitArgs],
         ...(input !== undefined ? { input } : {}),
@@ -145,15 +152,16 @@ export function createGitRunner(
         outputLimitBytes,
         shutdownMilliseconds: shutdownMs,
       });
-    } catch {
-      return undefined;
+      return { ok: true, result };
+    } catch (error) {
+      return { ok: false, cause: error };
     }
   }
 
   async function execMainCheckoutGit(
     repoPath: string,
     args: readonly string[],
-  ): Promise<ProgramResult | undefined> {
+  ): Promise<ExecGitResult> {
     return execEnvGit(
       isolatedGitEnvArgs,
       ["-C", repoPath, ...safeGitConfigArgs, ...args],
@@ -168,14 +176,27 @@ export function createGitRunner(
         "list",
         "--porcelain",
       ]);
-      if (res === undefined || res.exitCode !== 0) return undefined;
-      return parseWorktreePorcelain(res.stdout);
+      if (!res.ok || res.result.exitCode !== 0) return undefined;
+      return parseWorktreePorcelain(res.result.stdout);
     },
 
     async stageGitlinks(repoPath) {
-      const res = await execMainCheckoutGit(repoPath, ["ls-files", "--stage"]);
-      if (res === undefined || res.exitCode !== 0) return new Set();
-      return parseStageGitlinks(res.stdout);
+      let stagedArgs: readonly string[] | undefined;
+      gitPathList(
+        (...args) => {
+          stagedArgs = args;
+          return "";
+        },
+        ["ls-files", "--stage"],
+      );
+      if (stagedArgs === undefined) return new Set();
+      const res = await execMainCheckoutGit(repoPath, stagedArgs);
+      if (!res.ok || res.result.exitCode !== 0) return new Set();
+      const entries = gitPathList(
+        () => res.result.stdout,
+        ["ls-files", "--stage"],
+      );
+      return parseStageGitlinks(entries.join("\n"));
     },
 
     async gitmodulesPaths(repoPath, filePath) {
@@ -186,8 +207,8 @@ export function createGitRunner(
         "--get-regexp",
         "^submodule\\..*\\.path$",
       ]);
-      if (res === undefined || res.exitCode !== 0) return [];
-      return parseGitmodulesPaths(res.stdout);
+      if (!res.ok || res.result.exitCode !== 0) return [];
+      return parseGitmodulesPaths(res.result.stdout);
     },
 
     async lsRemoteShas(effectiveUrl) {
@@ -203,10 +224,10 @@ export function createGitRunner(
         ],
         remoteGitTimeoutMs,
       );
-      if (res === undefined || res.exitCode !== 0) {
+      if (!res.ok || res.result.exitCode !== 0) {
         return { ok: false, reason: "git ls-remote failed" };
       }
-      return { ok: true, shas: parseLsRemoteShas(res.stdout) };
+      return { ok: true, shas: parseLsRemoteShas(res.result.stdout) };
     },
 
     async existingObjects(gitDir, shas) {
@@ -226,10 +247,10 @@ export function createGitRunner(
         localGitTimeoutMs,
         input,
       );
-      if (res === undefined || res.exitCode !== 0 || res.outputTruncated) {
+      if (!res.ok || res.result.exitCode !== 0 || res.result.outputTruncated) {
         return { ok: false, reason: "git cat-file failed" };
       }
-      const parsed = parseCatFileBatchCheck(res.stdout, shas.length);
+      const parsed = parseCatFileBatchCheck(res.result.stdout, shas.length);
       if (!parsed.ok) {
         return { ok: false, reason: "git cat-file output invalid" };
       }
@@ -259,10 +280,10 @@ export function createGitRunner(
         localGitTimeoutMs,
         input,
       );
-      if (res === undefined || res.exitCode !== 0 || res.outputTruncated) {
+      if (!res.ok || res.result.exitCode !== 0 || res.result.outputTruncated) {
         return { ok: false, reason: "git cat-file failed" };
       }
-      const parsed = parsePeelCommits(res.stdout, shas);
+      const parsed = parsePeelCommits(res.result.stdout, shas);
       if (!parsed.ok) {
         return { ok: false, reason: "git cat-file output invalid" };
       }
@@ -281,10 +302,10 @@ export function createGitRunner(
         localGitTimeoutMs,
         input,
       );
-      if (res === undefined || res.exitCode !== 0 || res.outputTruncated) {
+      if (!res.ok || res.result.exitCode !== 0 || res.result.outputTruncated) {
         return { ok: false, reason: "git rev-list failed" };
       }
-      return { ok: true, uncontained: parseRevListShas(res.stdout) };
+      return { ok: true, uncontained: parseRevListShas(res.result.stdout) };
     },
   };
 }
