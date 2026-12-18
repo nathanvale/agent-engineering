@@ -366,6 +366,83 @@ function requireEmptyFixtureRoot(targetDir: string): string {
   return root;
 }
 
+const signalExitCodes: Readonly<Partial<Record<NodeJS.Signals, number>>> = {
+  SIGHUP: 129,
+  SIGINT: 130,
+  SIGTERM: 143,
+};
+
+function yieldToSignals(): Promise<void> {
+  return new Promise((resolve) => {
+    setImmediate(resolve);
+  });
+}
+
+async function runFixtureSession(params: {
+  readonly root: string;
+  readonly isLoss: boolean;
+  readonly commandArgs: readonly string[];
+}): Promise<number> {
+  const { root, isLoss, commandArgs } = params;
+  const watchdog = Bun.spawn(
+    [process.execPath, import.meta.filename, "--watchdog", root],
+    {
+      stdin: "pipe",
+      stdout: "ignore",
+      stderr: "ignore",
+      detached: false,
+    },
+  );
+
+  const stopController = new AbortController();
+  let signalExitCode: number | undefined;
+  let child: ReturnType<typeof Bun.spawn> | undefined;
+  const onSignal = (signal: NodeJS.Signals) => {
+    if (signalExitCode === undefined) {
+      signalExitCode = signalExitCodes[signal] ?? 143;
+    }
+    stopController.abort();
+    child?.kill(signal);
+  };
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
+  process.on("SIGHUP", onSignal);
+
+  let exitCode: number | undefined;
+  try {
+    await yieldToSignals();
+    if (!stopController.signal.aborted) {
+      const envMap = isLoss
+        ? await buildLossFixture(root)
+        : buildStandardFixture(root);
+      await yieldToSignals();
+      if (!stopController.signal.aborted) {
+        child = Bun.spawn([...commandArgs], {
+          env: { ...process.env, ...envMap },
+          stdin: "inherit",
+          stdout: "inherit",
+          stderr: "inherit",
+          detached: false,
+        });
+        exitCode = await child.exited;
+      }
+    }
+  } catch (error) {
+    await yieldToSignals();
+    if (!stopController.signal.aborted) {
+      throw error;
+    }
+  } finally {
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+    process.off("SIGHUP", onSignal);
+    cleanupFixture(root);
+    void watchdog.stdin.end();
+    await watchdog.exited;
+  }
+  return signalExitCode ?? exitCode ?? 1;
+}
+
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const watchdogTarget = args[1];
@@ -393,57 +470,7 @@ async function main(): Promise<void> {
   }
 
   const root = requireEmptyFixtureRoot(targetDir);
-
-  const watchdog = Bun.spawn(
-    [process.execPath, import.meta.filename, "--watchdog", root],
-    {
-      stdin: "pipe",
-      stdout: "ignore",
-      stderr: "ignore",
-      detached: false,
-    },
-  );
-
-  let cleaned = false;
-  const finish = () => {
-    if (cleaned) return;
-    cleaned = true;
-    cleanupFixture(root);
-    void watchdog.stdin.end();
-  };
-
-  let signalExitCode: number | undefined;
-  let child: ReturnType<typeof Bun.spawn> | undefined;
-  const onSignal = (signal: NodeJS.Signals) => {
-    signalExitCode = signal === "SIGINT" ? 130 : 143;
-    finish();
-    child?.kill(signal);
-  };
-  process.on("SIGINT", onSignal);
-  process.on("SIGTERM", onSignal);
-  process.on("SIGHUP", onSignal);
-
-  let exitCode: number | undefined;
-  try {
-    const envMap = isLoss
-      ? await buildLossFixture(root)
-      : buildStandardFixture(root);
-    child = Bun.spawn(commandArgs, {
-      env: { ...process.env, ...envMap },
-      stdin: "inherit",
-      stdout: "inherit",
-      stderr: "inherit",
-      detached: false,
-    });
-    exitCode = await child.exited;
-  } finally {
-    process.off("SIGINT", onSignal);
-    process.off("SIGTERM", onSignal);
-    process.off("SIGHUP", onSignal);
-    finish();
-    await watchdog.exited;
-  }
-  process.exitCode = signalExitCode ?? exitCode ?? 1;
+  process.exitCode = await runFixtureSession({ root, isLoss, commandArgs });
 }
 
 if (import.meta.main) {
