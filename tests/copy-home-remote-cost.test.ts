@@ -13,11 +13,11 @@ import {
   checkLocalShasAncestry,
   createLossRunCache,
   defaultLossDeadlines,
-  type LocalShaStatus,
 } from "../src/copy-home/ancestry.ts";
 import { copyHomeCauses, createCopyHomeCheck } from "../src/copy-home/check.ts";
 import { createGitRunner } from "../src/copy-home/git.ts";
 import { runCopyHomeCheck } from "../src/copy-home/scan.ts";
+import type { LocalShaStatus } from "./support/copy-home-test-helpers.ts";
 import {
   initFixtureRepo,
   runFixtureGit,
@@ -459,7 +459,7 @@ describe("copy-home check --remote cost and bounds", () => {
       if (runResult.kind !== "envelope") {
         throw new Error(`Expected envelope result, got ${runResult.kind}`);
       }
-      expect(runResult.exitCode).toBe(0);
+      expect(runResult.exitCode, JSON.stringify(runResult.envelope)).toBe(0);
       const serialized = JSON.stringify(runResult.envelope);
       const envelope: unknown = JSON.parse(serialized);
       const data: unknown = Reflect.get(

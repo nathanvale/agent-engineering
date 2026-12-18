@@ -110,7 +110,7 @@ describe("copy-home check", () => {
       );
 
       expect(existsSync(ran.folder)).toBe(false);
-      expect(ran.exitCode).toBe(0);
+      expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
 
       const lines = ran.stdout.split("\n");
       const redExit = Number(lines[0]);
@@ -204,7 +204,7 @@ describe("copy-home check", () => {
     try {
       const cmd = [process.execPath, fixtureScriptPath, folder, "--", "true"];
       const child = Bun.spawnSync(cmd, { stdout: "pipe", stderr: "pipe" });
-      expect(child.exitCode).not.toBe(0);
+      expect(child.exitCode, runOutput(child)).not.toBe(0);
       expect(child.stderr.toString()).toContain("empty");
       expect(existsSync(folder)).toBe(true);
       expect(readdirSync(folder)).toEqual(["keep.txt"]);
@@ -236,7 +236,7 @@ describe("copy-home check", () => {
           killSignal: "SIGKILL",
         },
       );
-      expect(relRun.exitCode).toBe(3);
+      expect(relRun.exitCode, runOutput(relRun)).toBe(3);
       expect(parseJson(relRun.stdout.toString())).toMatchObject({
         result: {
           causeCode: "DOMAIN_COPY_HOME_INVALID_HOMES",
@@ -276,7 +276,7 @@ describe("copy-home check", () => {
           killSignal: "SIGKILL",
         },
       );
-      expect(noHomesRun.exitCode).toBe(3);
+      expect(noHomesRun.exitCode, runOutput(noHomesRun)).toBe(3);
       const envelope = parseJson(noHomesRun.stdout.toString());
       expect(envelope).toMatchObject({
         result: {
@@ -303,7 +303,18 @@ describe("copy-home check", () => {
   });
 });
 
-describe.skipIf(skipLoopback)("needs-loopback: copy-home check", () => {
+const runOutput = (run: { stderr: Buffer; stdout: Buffer }): string =>
+  `${run.stderr.toString()}${run.stdout.toString()}`;
+
+async function expectDaemonStopped(pidLine: string | undefined): Promise<void> {
+  const daemonPid = Number(pidLine?.trim());
+  expect(Number.isSafeInteger(daemonPid)).toBe(true);
+  expect(daemonPid).toBeGreaterThan(0);
+  expect(await waitUntil(() => !processAlive(daemonPid), 5_000)).toBe(true);
+  expect(processAlive(daemonPid)).toBe(false);
+}
+
+describe.skipIf(skipLoopback)("copy-home check [skip: needs loopback]", () => {
   test("AC-06: loss check verdicts for cases 01 to 09 with --remote and read-only check", async () => {
     const ran = runWithFixture(
       ["--loss"],
@@ -319,13 +330,10 @@ describe.skipIf(skipLoopback)("needs-loopback: copy-home check", () => {
     );
 
     expect(existsSync(ran.folder)).toBe(false);
-    expect(ran.exitCode).toBe(0);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
 
     const lines = ran.stdout.split("\n");
-    const daemonPid = Number(lines[0]?.trim());
-    expect(Number.isSafeInteger(daemonPid) && daemonPid > 0).toBe(true);
-    expect(await waitUntil(() => !processAlive(daemonPid), 5_000)).toBe(true);
-    expect(processAlive(daemonPid)).toBe(false);
+    await expectDaemonStopped(lines[0]);
 
     expect(Number(lines[1])).toBe(0);
     const envelope = parseJson(lines.slice(2).join("\n"));
@@ -372,13 +380,10 @@ describe.skipIf(skipLoopback)("needs-loopback: copy-home check", () => {
       ].join("\n"),
     );
     expect(existsSync(ran.folder)).toBe(false);
-    expect(ran.exitCode).toBe(0);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
 
     const lines = ran.stdout.split("\n");
-    const daemonPid = Number(lines[0]?.trim());
-    expect(Number.isSafeInteger(daemonPid) && daemonPid > 0).toBe(true);
-    expect(await waitUntil(() => !processAlive(daemonPid), 5_000)).toBe(true);
-    expect(processAlive(daemonPid)).toBe(false);
+    await expectDaemonStopped(lines[0]);
 
     const envelope = parseJson(lines.slice(1).join("\n"));
     const data: unknown = Reflect.get(
@@ -418,13 +423,10 @@ describe.skipIf(skipLoopback)("needs-loopback: copy-home check", () => {
       ].join("\n"),
     );
     expect(existsSync(ran.folder)).toBe(false);
-    expect(ran.exitCode).toBe(0);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
 
     const lines = ran.stdout.split("\n");
-    const daemonPid = Number(lines[0]?.trim());
-    expect(Number.isSafeInteger(daemonPid) && daemonPid > 0).toBe(true);
-    expect(await waitUntil(() => !processAlive(daemonPid), 5_000)).toBe(true);
-    expect(processAlive(daemonPid)).toBe(false);
+    await expectDaemonStopped(lines[0]);
 
     const envelope = parseJson(lines.slice(1).join("\n"));
     const data: unknown = Reflect.get(

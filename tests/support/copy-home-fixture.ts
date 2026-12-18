@@ -326,28 +326,35 @@ function removePlanted(fixtureDir: string): void {
 }
 
 async function runWatchdog(fixtureDir: string): Promise<void> {
-  const onSignal = () => {
-    cleanupFixture(fixtureDir);
-    process.exit(0);
-  };
-  process.on("SIGINT", onSignal);
-  process.on("SIGTERM", onSignal);
-  process.on("SIGHUP", onSignal);
   await new Promise<void>((resolve) => {
+    const finishWait = () => {
+      process.off("SIGINT", finishWait);
+      process.off("SIGTERM", finishWait);
+      process.off("SIGHUP", finishWait);
+      process.stdin.off("end", finishWait);
+      process.stdin.off("close", finishWait);
+      resolve();
+    };
+    process.once("SIGINT", finishWait);
+    process.once("SIGTERM", finishWait);
+    process.once("SIGHUP", finishWait);
     process.stdin.resume();
-    process.stdin.once("end", resolve);
-    process.stdin.once("close", resolve);
+    process.stdin.once("end", finishWait);
+    process.stdin.once("close", finishWait);
   });
+  process.stdin.pause();
   cleanupFixture(fixtureDir);
+  process.exitCode = 0;
 }
 
 function requireEmptyFixtureRoot(targetDir: string): string {
   let root: string;
   try {
     root = realpathSync.native(targetDir);
-  } catch {
+  } catch (error) {
     throw new Error(
       `Fixture root must already exist and be an empty directory: ${targetDir}`,
+      { cause: error },
     );
   }
   if (!lstatSync(root).isDirectory()) {
@@ -405,9 +412,12 @@ async function main(): Promise<void> {
     void watchdog.stdin.end();
   };
 
+  let signalExitCode: number | undefined;
+  let child: ReturnType<typeof Bun.spawn> | undefined;
   const onSignal = (signal: NodeJS.Signals) => {
+    signalExitCode = signal === "SIGINT" ? 130 : 143;
     finish();
-    process.exit(signal === "SIGINT" ? 130 : 143);
+    child?.kill(signal);
   };
   process.on("SIGINT", onSignal);
   process.on("SIGTERM", onSignal);
@@ -418,7 +428,7 @@ async function main(): Promise<void> {
     const envMap = isLoss
       ? await buildLossFixture(root)
       : buildStandardFixture(root);
-    const child = Bun.spawn(commandArgs, {
+    child = Bun.spawn(commandArgs, {
       env: { ...process.env, ...envMap },
       stdin: "inherit",
       stdout: "inherit",
@@ -427,10 +437,13 @@ async function main(): Promise<void> {
     });
     exitCode = await child.exited;
   } finally {
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+    process.off("SIGHUP", onSignal);
     finish();
     await watchdog.exited;
   }
-  process.exit(exitCode ?? 1);
+  process.exitCode = signalExitCode ?? exitCode ?? 1;
 }
 
 if (import.meta.main) {

@@ -1,44 +1,26 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { basename, join } from "node:path";
+import { gitEnvironment } from "../../scripts/git-environment.ts";
 
 const gitTimeoutMs = 15_000;
 
-const strippedGitEnv = new Set([
-  "GIT_DIR",
-  "GIT_WORK_TREE",
-  "GIT_INDEX_FILE",
-  "GIT_OBJECT_DIRECTORY",
-  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-  "GIT_COMMON_DIR",
-]);
-
-function baseGitEnv(
-  extra: Record<string, string> = {},
-): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && !strippedGitEnv.has(key)) env[key] = value;
-  }
-  return {
-    ...env,
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_CONFIG_COUNT: "3",
-    GIT_CONFIG_KEY_0: "maintenance.auto",
-    GIT_CONFIG_VALUE_0: "false",
-    GIT_CONFIG_KEY_1: "gc.auto",
-    GIT_CONFIG_VALUE_1: "0",
-    GIT_CONFIG_KEY_2: "protocol.file.allow",
-    GIT_CONFIG_VALUE_2: "always",
-    GIT_CONFIG_PARAMETERS: "",
-    GIT_AUTHOR_NAME: "Fixture",
-    GIT_AUTHOR_EMAIL: "fixture@example.invalid",
-    GIT_COMMITTER_NAME: "Fixture",
-    GIT_COMMITTER_EMAIL: "fixture@example.invalid",
-    ...extra,
-  };
-}
+const fixtureGitDefaults: Readonly<Record<string, string>> = {
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_CONFIG_COUNT: "3",
+  GIT_CONFIG_KEY_0: "maintenance.auto",
+  GIT_CONFIG_VALUE_0: "false",
+  GIT_CONFIG_KEY_1: "gc.auto",
+  GIT_CONFIG_VALUE_1: "0",
+  GIT_CONFIG_KEY_2: "protocol.file.allow",
+  GIT_CONFIG_VALUE_2: "always",
+  GIT_CONFIG_PARAMETERS: "",
+  GIT_AUTHOR_NAME: "Fixture",
+  GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+  GIT_COMMITTER_NAME: "Fixture",
+  GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+};
 
 export function runFixtureGit(
   cwd: string,
@@ -47,7 +29,11 @@ export function runFixtureGit(
 ): string {
   const result = Bun.spawnSync(["git", ...args], {
     cwd,
-    env: baseGitEnv(extraEnv),
+    env: {
+      ...gitEnvironment(process.env),
+      ...fixtureGitDefaults,
+      ...extraEnv,
+    },
     stdout: "pipe",
     stderr: "pipe",
     timeout: gitTimeoutMs,

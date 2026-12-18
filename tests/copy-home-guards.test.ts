@@ -72,7 +72,7 @@ describe("copy-home check guards", () => {
       const { exitCode, data } = runCheckJson(homesFile, envMap);
       const afterMtime = lstatSync(staleClone).mtimeMs;
 
-      expect(exitCode).toBe(3);
+      expect(exitCode, JSON.stringify(data)).toBe(3);
       expect(afterMtime).toBe(beforeMtime);
       const findings = listFromData(data, "findings").map((item) => ({
         kind: String(Reflect.get(Object(item), "kind")),
@@ -136,7 +136,7 @@ describe("copy-home check guards", () => {
       const envMap = writeFixtureEnv(sandbox);
       const { exitCode, data } = runCheckJson(homesFile, envMap);
 
-      expect(exitCode).toBe(3);
+      expect(exitCode, JSON.stringify(data)).toBe(3);
       expect(Reflect.get(Object(data), "complete")).toBe(false);
 
       const findings = listFromData(data, "findings").map((item) => ({
@@ -207,7 +207,7 @@ describe("copy-home check guards", () => {
       const envMap = writeFixtureEnv(sandbox);
       const { exitCode, data } = runCheckJson(homesFile, envMap);
 
-      expect(exitCode).toBe(3);
+      expect(exitCode, JSON.stringify(data)).toBe(3);
       const findings = listFromData(data, "findings").map((item) => ({
         kind: String(Reflect.get(Object(item), "kind")),
         path: String(Reflect.get(Object(item), "path")),
@@ -271,7 +271,7 @@ describe("copy-home check guards", () => {
       const { exitCode, data } = runCheckJson(homesFile, envMap, ["--remote"]);
       const after = fingerprintTree(sandbox);
 
-      expect(exitCode).toBe(3);
+      expect(exitCode, JSON.stringify(data)).toBe(3);
       expect(after).toBe(before);
       expect(copyLossVerdict(data, unpushedCopy)).toBe("work-found");
       expect(copyLossVerdict(data, dirtyCopy)).toBe("work-found");
@@ -283,7 +283,7 @@ describe("copy-home check guards", () => {
   });
 });
 
-describe.skipIf(skipLoopback)("needs-loopback: copy-home check guards", () => {
+describe.skipIf(skipLoopback)("guards [skip: needs loopback]", () => {
   test("never executes planted Git triggers or fetches packs with --remote and leaves fixture untouched", async () => {
     const sandbox = realpathSync.native(testFolder("copy-home-git-safe-"));
     let stopDaemon: (() => void) | undefined;
@@ -394,7 +394,7 @@ describe.skipIf(skipLoopback)("needs-loopback: copy-home check guards", () => {
         ? readdirSync(partialPackDir)
         : [];
 
-      expect(exitCode).toBe(3);
+      expect(exitCode, JSON.stringify(data)).toBe(3);
       expect(after).toBe(before);
       expect(existsSync(markerPath)).toBe(false);
       expect(packsAfter).toEqual(packsBefore);
@@ -473,7 +473,7 @@ describe.skipIf(skipLoopback)("needs-loopback: copy-home check guards", () => {
       const envMap = writeFixtureEnv(sandbox);
       const { exitCode, data } = runCheckJson(homesFile, envMap, ["--remote"]);
 
-      expect(exitCode).toBe(3);
+      expect(exitCode, JSON.stringify(data)).toBe(3);
       expect(copyLossVerdict(data, outerWork)).toBe("work-found");
       expect(
         copyLossReasons(data, outerWork).some((reason) =>
