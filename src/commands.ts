@@ -44,7 +44,7 @@ let envExecutable: ParsedPath | undefined;
 
 const copyHomeCheck = createCopyHomeCheck(() => envExecutable);
 
-export const commands = [status, copyHomeCheck] as const;
+const commands = [status, copyHomeCheck] as const;
 
 export const contract = contractFor({
   cli: "agent-engineering",

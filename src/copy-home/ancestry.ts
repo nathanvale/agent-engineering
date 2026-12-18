@@ -16,7 +16,7 @@ export const defaultLossDeadlines: LossStepDeadlines = {
   localMs: 15_000,
 };
 
-export type LocalShaStatus = "contained" | "unpushed" | "undecided";
+type LocalShaStatus = "contained" | "unpushed" | "undecided";
 
 type TipPresenceEntry =
   | {
