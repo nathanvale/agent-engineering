@@ -1,6 +1,6 @@
 import { contractFor, runProcess } from "agent-cli-kernel";
 import { programsAddon } from "agent-cli-kernel/addons/programs";
-import { commands, setEnvExecutable } from "./commands.ts";
+import { commands, resolveEnvExecutable } from "./commands.ts";
 import { copyHomeCauses } from "./copy-home/check.ts";
 
 const contract = contractFor({
@@ -10,7 +10,7 @@ const contract = contractFor({
   installedAddons: ["programs"],
 });
 
-setEnvExecutable(contract.boundary);
+resolveEnvExecutable(contract.boundary);
 
 if (import.meta.main) {
   await runProcess(contract, {

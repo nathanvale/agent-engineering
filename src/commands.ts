@@ -46,7 +46,7 @@ const copyHomeCheck = createCopyHomeCheck(() => envExecutable);
 
 export const commands = [status, copyHomeCheck] as const;
 
-export function setEnvExecutable(boundary: {
+export function resolveEnvExecutable(boundary: {
   readonly path: (raw: string) => ParsedPath;
 }): void {
   const resolvedEnv = Bun.which("env");
