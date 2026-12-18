@@ -1,6 +1,7 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
+import { decodeStrict } from "../../scripts/strict-text.ts";
 import type {
   ExceptionEntry,
   Finding,
@@ -347,9 +348,9 @@ export function loadHomes(explicitPath: string | undefined): LoadedHomes {
     };
   }
   const targetPath = explicitPath ?? defaultHomesPath();
-  let rawText: string;
+  let rawBytes: Uint8Array;
   try {
-    rawText = readFileSync(targetPath, "utf8");
+    rawBytes = readFileSync(targetPath);
   } catch (error) {
     const code = errorCode(error);
     if (explicitPath === undefined && code === "ENOENT") {
@@ -360,12 +361,23 @@ export function loadHomes(explicitPath: string | undefined): LoadedHomes {
       message: `Cannot read homes file ${targetPath} (${code ?? "error"}).`,
     };
   }
+  const decoded = decodeStrict(rawBytes);
+  if (decoded.kind === "not-utf8") {
+    return {
+      ok: false,
+      message: `Homes file ${targetPath} is not valid UTF-8.`,
+    };
+  }
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(rawText);
-  } catch {
-    return { ok: false, message: `Invalid JSON in homes file ${targetPath}.` };
+    parsed = JSON.parse(decoded.text);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    return {
+      ok: false,
+      message: `Invalid JSON in homes file ${targetPath}: ${detail}`,
+    };
   }
   const record = asPlainObject(parsed);
   if (record === undefined || readField(record, "version") !== 1) {

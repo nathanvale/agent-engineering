@@ -12,7 +12,7 @@ _Avoid_: space, tenant, workspace (when a trust boundary is meant)
 
 **Domain home**:
 The private Git repository that holds one private domain's durable wiki, instructions, optional domain CLI, links to skill repositories, and private terms, excluding raw run logs and live scratch.
-_Avoid_: home repo (unqualified), vault
+_Avoid_: home repo (unqualified), knowledge vault
 
 **Harness state**:
 Vendor-owned local storage written by one agent harness (such as transcripts, vendor scratch, and native board data) that belongs solely to that harness.
@@ -95,3 +95,14 @@ _Avoid_: findings error, check failure, non-zero clean exit
 **DOMAIN_COPY_HOME_INVALID_HOMES**:
 The refused, unchanged domain result returned by `copy-home check` with exit code 3 and no data when the `--homes` path is relative or the homes file cannot be read or validated as a version 1 copy homes JSON file.
 _Avoid_: config error, bad homes file, invalid input (unqualified)
+
+<!-- BEGIN:agent-repo-template-glossary -->
+
+## Template words
+
+Bootstrap wrote these words, and the Template upgrade rewrites them; a check refuses a hand edit inside this Marked block. Write this repository's own words above it.
+
+**ADR**:
+A decision record: one hard-to-reverse design decision and its trade-offs.
+
+<!-- END:agent-repo-template-glossary -->

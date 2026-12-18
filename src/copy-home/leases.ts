@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
+import { decodeStrict } from "../../scripts/strict-text.ts";
 
 type LeaseClaim = {
   readonly coordinator: string;
@@ -27,11 +28,23 @@ function stateHomeDir(): string {
   return join(homedir(), ".local", "state");
 }
 
-function resolveMaybeReal(path: string): string {
+function resolveLeasePath(
+  path: string,
+  filePath: string,
+):
+  | { readonly ok: true; readonly path: string }
+  | { readonly ok: false; readonly reason: string } {
   try {
-    return realpathSync.native(path);
-  } catch {
-    return path;
+    return { ok: true, path: realpathSync.native(path) };
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      return { ok: true, path };
+    }
+    return {
+      ok: false,
+      reason: `Cannot resolve lease path ${path} in ${filePath} (${code ?? "error"}).`,
+    };
   }
 }
 
@@ -56,10 +69,12 @@ function parseWorktreeClaims(
         reason: `Lease ${filePath} has invalid worktree path.`,
       };
     }
+    const resolved = resolveLeasePath(rawPath, filePath);
+    if (!resolved.ok) return resolved;
     claims.push({
       coordinator: coordinatorSlug,
       status,
-      path: resolveMaybeReal(rawPath),
+      path: resolved.path,
     });
   }
   return { ok: true, claims };
@@ -70,9 +85,9 @@ function readLeaseJson(
 ):
   | { readonly ok: true; readonly value: object | undefined }
   | { readonly ok: false; readonly reason: string } {
-  let rawText: string;
+  let rawBytes: Uint8Array;
   try {
-    rawText = readFileSync(filePath, "utf8");
+    rawBytes = readFileSync(filePath);
   } catch (error) {
     const code = errorCode(error);
     if (code === "ENOENT") return { ok: true, value: undefined };
@@ -81,11 +96,19 @@ function readLeaseJson(
       reason: `Cannot read lease ${filePath} (${code ?? "error"}).`,
     };
   }
+  const decoded = decodeStrict(rawBytes);
+  if (decoded.kind === "not-utf8") {
+    return { ok: false, reason: `Lease ${filePath} is not valid UTF-8.` };
+  }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(rawText);
-  } catch {
-    return { ok: false, reason: `Malformed JSON in lease ${filePath}.` };
+    parsed = JSON.parse(decoded.text);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    return {
+      ok: false,
+      reason: `Malformed JSON in lease ${filePath}: ${detail}`,
+    };
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     return { ok: false, reason: `Lease ${filePath} must be a JSON object.` };

@@ -26,6 +26,11 @@ import {
   throwawayUnitDir,
 } from "./rules.ts";
 
+function errorCode(error: unknown): string | undefined {
+  const code: unknown = Reflect.get(Object(error), "code");
+  return typeof code === "string" ? code : undefined;
+}
+
 function findOtherFileInDir(
   dir: string,
   copiesInUnit: readonly string[],
@@ -34,8 +39,8 @@ function findOtherFileInDir(
   let names: readonly string[];
   try {
     names = readdirSync(dir);
-  } catch {
-    return dir;
+  } catch (error) {
+    return `${dir} (${errorCode(error) ?? "unreadable"})`;
   }
   for (const name of names) {
     const found = inspectUnitEntry(join(dir, name), copiesInUnit);
@@ -55,8 +60,8 @@ function inspectUnitEntry(
   try {
     const stat = lstatSync(child);
     return stat.isDirectory() ? findOtherFileInDir(child, copiesInUnit) : child;
-  } catch {
-    return child;
+  } catch (error) {
+    return `${child} (${errorCode(error) ?? "unreadable"})`;
   }
 }
 
@@ -242,11 +247,12 @@ async function assessGitCopy(params: {
     unknown.push("working tree not inspected");
   }
 
-  const dirs = resolveGitDirs(copyPath, kind);
-  if (dirs === undefined) {
-    unknown.push("cannot resolve repository git directory");
+  const resolvedDirs = resolveGitDirs(copyPath, kind);
+  if (!resolvedDirs.ok) {
+    unknown.push(resolvedDirs.reason);
     return;
   }
+  const { dirs } = resolvedDirs;
 
   const config = readCopyGitConfig(dirs);
   if (!config.ok) {

@@ -29,10 +29,18 @@ function errorCode(error: unknown): string | undefined {
   return typeof code === "string" ? code : undefined;
 }
 
-export function safeLstat(path: string) {
+export function readLstat(path: string, findings: Finding[]) {
   try {
     return lstatSync(path);
-  } catch {
+  } catch (error) {
+    const code = errorCode(error);
+    if (code !== "ENOENT" && code !== "ENOTDIR") {
+      findings.push({
+        kind: "scan-incomplete",
+        path,
+        reason: `Cannot stat path (${code ?? "error"}).`,
+      });
+    }
     return undefined;
   }
 }
@@ -40,16 +48,17 @@ export function safeLstat(path: string) {
 function detectGitKind(
   dir: string,
   entries: ReadonlySet<string>,
+  findings: Finding[],
 ): CopyKind | undefined {
   if (entries.has(".git")) {
-    const gitStat = safeLstat(join(dir, ".git"));
+    const gitStat = readLstat(join(dir, ".git"), findings);
     if (gitStat?.isDirectory()) return "clone";
     if (gitStat?.isFile()) return "worktree";
   }
   if (entries.has("HEAD") && entries.has("objects") && entries.has("refs")) {
-    const headStat = safeLstat(join(dir, "HEAD"));
-    const objectsStat = safeLstat(join(dir, "objects"));
-    const refsStat = safeLstat(join(dir, "refs"));
+    const headStat = readLstat(join(dir, "HEAD"), findings);
+    const objectsStat = readLstat(join(dir, "objects"), findings);
+    const refsStat = readLstat(join(dir, "refs"), findings);
     if (
       headStat?.isFile() &&
       objectsStat?.isDirectory() &&
@@ -64,11 +73,12 @@ function detectGitKind(
 function detectBulkKind(
   dir: string,
   entries: readonly string[],
+  findings: Finding[],
 ): CopyKind | undefined {
   if (basename(dir) === "node_modules") return "node-modules";
   if (
     entries.includes("pyvenv.cfg") &&
-    safeLstat(join(dir, "pyvenv.cfg"))?.isFile()
+    readLstat(join(dir, "pyvenv.cfg"), findings)?.isFile()
   ) {
     return "venv";
   }
@@ -77,7 +87,8 @@ function detectBulkKind(
   }
   if (
     entries.some(
-      (name) => isLockfileName(name) && safeLstat(join(dir, name))?.isFile(),
+      (name) =>
+        isLockfileName(name) && readLstat(join(dir, name), findings)?.isFile(),
     )
   ) {
     return "project-tree";
@@ -90,24 +101,8 @@ function shouldSkipChild(name: string, gitKind: CopyKind | undefined): boolean {
   return gitKind === "bare" && bareInternals.has(name);
 }
 
-function lstatOrReport(path: string, findings: Finding[]) {
-  try {
-    return lstatSync(path);
-  } catch (error) {
-    const code = errorCode(error);
-    if (code !== "ENOENT") {
-      findings.push({
-        kind: "scan-incomplete",
-        path,
-        reason: `Cannot stat path (${code ?? "error"}).`,
-      });
-    }
-    return undefined;
-  }
-}
-
 function isDescendableDirectory(path: string, findings: Finding[]): boolean {
-  const stat = lstatOrReport(path, findings);
+  const stat = readLstat(path, findings);
   return stat !== undefined && !stat.isSymbolicLink() && stat.isDirectory();
 }
 
@@ -115,14 +110,18 @@ function detectCopyKind(
   dir: string,
   names: readonly string[],
   insideCopy: boolean,
+  findings: Finding[],
 ): {
   readonly gitKind: CopyKind | undefined;
   readonly foundKind: CopyKind | undefined;
 } {
-  const gitKind = detectGitKind(dir, new Set(names));
+  const gitKind = detectGitKind(dir, new Set(names), findings);
   if (gitKind !== undefined) return { gitKind, foundKind: gitKind };
   if (insideCopy) return { gitKind: undefined, foundKind: undefined };
-  return { gitKind: undefined, foundKind: detectBulkKind(dir, names) };
+  return {
+    gitKind: undefined,
+    foundKind: detectBulkKind(dir, names, findings),
+  };
 }
 
 function walkDirectory(
@@ -135,7 +134,7 @@ function walkDirectory(
   if (visited.has(dir)) return;
   visited.add(dir);
 
-  const dirStat = lstatOrReport(dir, findings);
+  const dirStat = readLstat(dir, findings);
   if (!dirStat?.isDirectory()) return;
 
   let names: readonly string[];
@@ -150,7 +149,12 @@ function walkDirectory(
     return;
   }
 
-  const { gitKind, foundKind } = detectCopyKind(dir, names, insideCopy);
+  const { gitKind, foundKind } = detectCopyKind(
+    dir,
+    names,
+    insideCopy,
+    findings,
+  );
   if (foundKind !== undefined && !detected.has(dir)) {
     detected.set(dir, { path: dir, kind: foundKind, mtimeMs: dirStat.mtimeMs });
   }

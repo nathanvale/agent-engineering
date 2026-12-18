@@ -9,36 +9,36 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
-import { runFallowProcess } from "./fallow-process.ts";
-
-const repositoryLocation = new Set(
-  "GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR".split(
-    " ",
-  ),
-);
-type Env = Readonly<Record<string, string | undefined>>;
-
-function withoutRepositoryLocation(
-  env: Env,
-): Record<string, string | undefined> {
-  return Object.fromEntries(
-    Object.entries(env).filter(([name]) => !repositoryLocation.has(name)),
-  );
-}
+import {
+  asRecord,
+  findAuditReport,
+  hasZeroOtherIssues,
+} from "./fallow-audit-report.ts";
+import { type MovedEntries, readMovedEntries } from "./fallow-entry-moves.ts";
+import {
+  type Env,
+  runFallowProcess,
+  withoutRepositoryLocation,
+} from "./fallow-process.ts";
+import {
+  allowedUpgradePatterns,
+  ruleSeverityPrefix,
+} from "./fallow-upgrade-allowance.ts";
+import {
+  type EntryRefusal,
+  refusalDocsUrl,
+  refusalOf,
+  runEntry,
+} from "./refusal-entry.ts";
 
 const check = "quality:fallow:gate";
 const remoteMain = "origin/main";
 const common = ["--baseline-mode", "identity", "--quiet"];
 const usage = `Usage: bun run ${check} [--staged]\n`;
 const noCommitNotice = `${check}: no commit exists yet, so the Fallow diff gate has nothing to compare; commit once to enable diff checks.`;
-const upgradeIgnoreEnv = "TEMPLATE_UPGRADE_FALLOW_IGNORE_PATTERNS";
-const ruleSeverityPrefix = "rule-severity: ";
 const protectedRules = new Set(["weakened-tests", "added-suppression"]);
-const templateRecordFiles = [".template.json", ".cli-design-template.json"];
 const ignorePatternEvidence =
   /^(ignorePatterns|entry|boundaries\.coverage\.allowUnmatched):\s*\+\s*(.+)$/u;
-const upgradeSkipListLine = /^\s*-\s+adds `([^`]+)` to Fallow's skip list\s*$/u;
-const upgradeRuleLine = /^\s*-\s+relaxes `([^`]+)` in Fallow's rules\s*$/u;
 
 export type Finished = {
   readonly stdout: string;
@@ -97,8 +97,18 @@ function hasHeadCommit(root: string, env: Env = process.env): boolean {
   );
 }
 
-function failure(reason: string, repair: string): Error {
-  return new Error(`${check}: ${reason} Repair: ${repair}`);
+const fallowGateRefusal: EntryRefusal = {
+  check,
+  repair: `resolve the git or Fallow error the message names, then run bun run ${check} again from the repository root.`,
+  docs: refusalDocsUrl({ page: "check-fallow-gate" }),
+  exitCode: 2,
+};
+
+function failure(reason: string, repair: string, cause?: unknown): Error {
+  return new Error(
+    `${check}: ${reason} Repair: ${repair}`,
+    cause === undefined ? undefined : { cause },
+  );
 }
 
 export function planGate(
@@ -142,30 +152,52 @@ function mergeParents(root: string): string[] {
   return readFileSync(file, "utf8").split("\n").filter(Boolean);
 }
 
+// Platform: Bun and TypeScript resolve static relative imports from the file's folder, so this
+// script mirrors scripts/git-environment.ts while running at generated-repository/scripts/ and scripts/.
+const unsetIndexRepair = "or unset GIT_INDEX_FILE to check the default index.";
+
 function stagedIndexOverride(
   root: string,
   env: Env,
 ): Readonly<Record<string, string>> {
   const indexFile = env.GIT_INDEX_FILE;
-  if (indexFile === undefined || indexFile === "") return {};
+  if (!indexFile) return {};
+  const named = `GIT_INDEX_FILE ${JSON.stringify(indexFile)}`;
   const gitDir = git(root, ["rev-parse", "--absolute-git-dir"], env);
-  if (gitDir.code !== 0 || gitDir.stdout === "") return {};
-  const resolvedIndex = resolve(root, indexFile);
-  if (!existsSync(resolvedIndex)) return {};
+  if (gitDir.code !== 0 || !gitDir.stdout)
+    throw failure(
+      `${named} cannot be checked: git rev-parse --absolute-git-dir exited ${String(gitDir.code)} in ${root}.`,
+      `run the check inside the repository whose index GIT_INDEX_FILE names, ${unsetIndexRepair}`,
+    );
+  const resolved = resolve(root, indexFile);
   const realDir = realpathSync(gitDir.stdout);
-  const realIndex = realpathSync(resolvedIndex);
-  return realIndex.startsWith(`${realDir}${sep}`)
-    ? { GIT_INDEX_FILE: realIndex }
-    : {};
+  const repair = `point GIT_INDEX_FILE at an index file inside ${realDir}, ${unsetIndexRepair}`;
+  if (!existsSync(resolved))
+    throw failure(`${named} names ${resolved}, which does not exist.`, repair);
+  const realIndex = realpathSync(resolved);
+  if (!realIndex.startsWith(`${realDir}${sep}`))
+    throw failure(
+      `${named} resolves to ${realIndex}, outside the git folder ${realDir}.`,
+      repair,
+    );
+  return { GIT_INDEX_FILE: realIndex };
 }
 
-function stagedCommit(root: string, env: Env): string {
-  const tree = git(root, ["write-tree"], env, stagedIndexOverride(root, env));
+function stagedTree(
+  root: string,
+  env: Env,
+  override: Readonly<Record<string, string>>,
+): string {
+  const tree = git(root, ["write-tree"], env, override);
   if (tree.code !== 0)
     throw failure(
       `git could not write the staged tree: ${tree.stderr}.`,
       "resolve the unmerged paths, stage the result, then run the check again.",
     );
+  return tree.stdout;
+}
+
+function stagedCommit(root: string, tree: string): string {
   const parents = ["HEAD", ...mergeParents(root)].flatMap((parent) => [
     "-p",
     parent,
@@ -179,7 +211,7 @@ function stagedCommit(root: string, env: Env): string {
     ...parents,
     "-m",
     "pre-commit fallow audit",
-    tree.stdout,
+    tree,
   ]);
   if (commit.code !== 0)
     throw failure(
@@ -204,38 +236,41 @@ function removeScratch(root: string, scratch: string, tree: string): void {
   rmSync(scratch, { force: true, recursive: true });
 }
 
+function auditArgs(mode: readonly string[], allowed: Allowance): string[] {
+  return [...mode, ...common, ...(allows(allowed) ? ["--format", "json"] : [])];
+}
+
 async function gateStagedTree(
   root: string,
   say: Written,
   env: Env,
 ): Promise<Finished> {
+  const override = stagedIndexOverride(root, env);
+  if (!hasRemoteMain(root, env) && !hasHeadCommit(root, env)) {
+    say(noCommitNotice);
+    return { stdout: "", stderr: "", code: 0 };
+  }
+  const staged = stagedTree(root, env, override);
   if (!hasRemoteMain(root, env)) {
-    if (!hasHeadCommit(root, env)) {
-      say(noCommitNotice);
-      return { stdout: "", stderr: "", code: 0 };
-    }
     const audit = planGate(root, "HEAD", env);
     say(audit.notice ?? "");
-    const allowed = allowedUpgradePatterns(
+    const allowed = allowedPatterns(
       root,
       audit.base,
       "HEAD",
       env,
       false,
+      staged,
     );
-    const args = [
-      "--staged",
-      ...common,
-      ...(allowed.size > 0 ? ["--format", "json"] : []),
-    ];
+    const stagedEnv = { ...withoutRepositoryLocation(env), ...override };
     return acceptAllowedFindings(
-      await runFallow(root, root, args, env),
+      await runFallow(root, root, auditArgs(["--staged"], allowed), stagedEnv),
       allowed,
     );
   }
-  const commit = stagedCommit(root, env);
+  const commit = stagedCommit(root, staged);
   const audit = planGate(root, commit, env);
-  const allowed = allowedUpgradePatterns(root, audit.base, commit, env, false);
+  const allowed = allowedPatterns(root, audit.base, commit, env, false, staged);
   const scratch = mkdtempSync(join(tmpdir(), "fallow-audit-"));
   const tree = join(scratch, "tree");
   try {
@@ -259,12 +294,7 @@ async function gateStagedTree(
         "run git worktree prune, then run the check again.",
       );
     symlinkSync(join(root, "node_modules"), join(tree, "node_modules"));
-    const args = [
-      "--base",
-      audit.base,
-      ...common,
-      ...(allowed.size > 0 ? ["--format", "json"] : []),
-    ];
+    const args = auditArgs(["--base", audit.base], allowed);
     return acceptAllowedFindings(
       await runFallow(root, tree, args, withoutRepositoryLocation(env)),
       allowed,
@@ -274,139 +304,49 @@ async function gateStagedTree(
   }
 }
 
-function allowedUpgradeIgnorePatterns(env: Env): ReadonlySet<string> {
-  const raw = env[upgradeIgnoreEnv];
-  if (raw === undefined || raw === "") return new Set();
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return new Set();
-  }
-  if (!Array.isArray(parsed)) return new Set();
-  return new Set(
-    parsed.filter(
-      (entry): entry is string => typeof entry === "string" && entry !== "",
-    ),
-  );
+type Allowance = {
+  readonly upgrade: ReadonlySet<string>;
+  readonly moved: MovedEntries;
+};
+
+function allows(allowance: Allowance): boolean {
+  return allowance.upgrade.size > 0 || allowance.moved.size > 0;
 }
 
-type Rec = Readonly<Record<string, unknown>>;
-
-function asRecord(value: unknown): Rec | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
-    return undefined;
-  return Object.fromEntries(Object.entries(value));
-}
-
-function findAuditReport(stdout: string): Rec | undefined {
-  let parsed: Rec | undefined;
-  for (const line of stdout.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) continue;
-    try {
-      const obj = asRecord(JSON.parse(trimmed));
-      if (obj?.kind === "audit") parsed = obj;
-    } catch {
-      continue;
-    }
-  }
-  return parsed;
-}
-
-function isEmptyList(value: unknown): boolean {
-  return value == null || (Array.isArray(value) && value.length === 0);
-}
-
-function hasZeroOtherIssues(parsed: Rec): boolean {
-  const s = asRecord(parsed.summary);
-  if (
-    !s ||
-    s.dead_code_issues !== 0 ||
-    s.complexity_findings !== 0 ||
-    s.duplication_clone_groups !== 0 ||
-    s.dead_code_has_errors === true ||
-    s.dead_code_skipped === true ||
-    s.complexity_skipped === true ||
-    s.duplication_skipped === true
-  )
-    return false;
-  const dc = asRecord(parsed.dead_code);
-  const cx = asRecord(parsed.complexity);
-  const dp = asRecord(parsed.duplication);
-  return (
-    (!dc || dc.total_issues === 0) &&
-    (!cx || (isEmptyList(cx.findings) && isEmptyList(cx.styling_findings))) &&
-    (!dp || isEmptyList(dp.clone_groups))
-  );
-}
-
-function readTemplateRevisionAt(
-  root: string,
-  rev: string,
-  env: Env,
-): string | undefined {
-  for (const file of templateRecordFiles) {
-    const shown = git(root, ["show", `${rev}:${file}`], env);
-    if (shown.code !== 0 || shown.stdout === "") continue;
-    try {
-      const revText = asRecord(JSON.parse(shown.stdout))?.templateRevision;
-      if (typeof revText === "string" && revText !== "") return revText;
-    } catch {
-      continue;
-    }
-  }
-  return undefined;
-}
-
-function parseUpgradeCommitPatterns(body: string): string[] {
-  const entries: string[] = [];
-  for (const line of body.split(/\r?\n/)) {
-    const skip = upgradeSkipListLine.exec(line)?.[1];
-    if (skip !== undefined) entries.push(skip);
-    const rule = upgradeRuleLine.exec(line)?.[1];
-    if (rule !== undefined) entries.push(`${ruleSeverityPrefix}${rule}`);
-  }
-  return entries;
-}
-
-function allowedUpgradePatterns(
+function allowedPatterns(
   root: string,
   base: string,
   head: string,
   env: Env,
-  checkWorkingTreeClean: boolean,
-): ReadonlySet<string> {
-  const fromEnv = allowedUpgradeIgnorePatterns(env);
-  if (fromEnv.size > 0) return fromEnv;
-  if (base === head) return new Set();
-  const baseRev = readTemplateRevisionAt(root, base, env);
-  const headRev = readTemplateRevisionAt(root, head, env);
-  if (!baseRev || !headRev || baseRev === headRev) return new Set();
-  if (
-    checkWorkingTreeClean &&
-    git(root, ["diff", "--quiet", head, "--", ".fallowrc.json"], env).code !== 0
-  )
-    return new Set();
-  const commits = git(
+  clean: boolean,
+  stagedTree?: string,
+): Allowance {
+  const read = (args: readonly string[]) => git(root, args, env);
+  const upgrade = allowedUpgradePatterns({
     root,
-    ["log", "--format=%H", `${base}..${head}`, "--", ".template.json"],
+    base,
+    head,
     env,
-  );
-  if (commits.code !== 0 || commits.stdout === "") return new Set();
-  const allowed = new Set<string>();
-  for (const sha of commits.stdout.split(/\r?\n/).filter(Boolean)) {
-    const body = git(root, ["log", "-1", "--format=%B", sha], env);
-    if (body.code === 0)
-      for (const entry of parseUpgradeCommitPatterns(body.stdout))
-        allowed.add(entry);
-  }
-  return allowed;
+    checkWorkingTreeClean: clean,
+    stagedTree,
+    git: read,
+  });
+  if (!upgrade.ok) throw failure(upgrade.reason, upgrade.repair, upgrade.cause);
+  if (
+    clean &&
+    read(["diff", "--quiet", head, "--", ".fallowrc.json"]).code !== 0
+  )
+    return { upgrade: upgrade.value, moved: new Map() };
+  return {
+    upgrade: upgrade.value,
+    moved: readMovedEntries(read, base, stagedTree ?? head),
+  };
 }
 
 function isAllowedIgnoreFinding(
   entry: unknown,
   allowed: ReadonlySet<string>,
+  moved: MovedEntries,
 ): boolean {
   const f = asRecord(entry);
   if (
@@ -418,6 +358,7 @@ function isAllowedIgnoreFinding(
   if (f.kind === "ignore-pattern") {
     const m = ignorePatternEvidence.exec(f.evidence);
     if (!m?.[1] || !m[2]) return false;
+    if (moved.get(m[1])?.has(m[2].trim())) return true;
     const key =
       m[1] === "ignorePatterns" ? m[2].trim() : `${m[1]}: ${m[2].trim()}`;
     return allowed.has(key);
@@ -434,23 +375,22 @@ function isAllowedIgnoreFinding(
 
 function onlyAllowedIgnoreFindings(
   stdout: string,
-  allowed: ReadonlySet<string>,
+  allowance: Allowance,
 ): boolean {
-  if (allowed.size === 0) return false;
+  if (!allows(allowance)) return false;
   const parsed = findAuditReport(stdout);
   if (parsed?.verdict !== "fail" || !hasZeroOtherIssues(parsed)) return false;
   const diffRisk = asRecord(parsed.diff_risk);
   const findings = Array.isArray(diffRisk?.findings) ? diffRisk.findings : [];
   return (
     findings.length > 0 &&
-    findings.every((entry) => isAllowedIgnoreFinding(entry, allowed))
+    findings.every((entry) =>
+      isAllowedIgnoreFinding(entry, allowance.upgrade, allowance.moved),
+    )
   );
 }
 
-function acceptAllowedFindings(
-  result: Finished,
-  allowed: ReadonlySet<string>,
-): Finished {
+function acceptAllowedFindings(result: Finished, allowed: Allowance): Finished {
   if (result.code !== 0 && onlyAllowedIgnoreFindings(result.stdout, allowed))
     return { stdout: result.stdout, stderr: result.stderr, code: 0 };
   return result;
@@ -474,23 +414,24 @@ export async function runFallowGate(
     }
     const audit = planGate(tree, "HEAD", env);
     if (audit.notice !== null) say(audit.notice);
+    const allowed = allowedPatterns(tree, audit.base, "HEAD", env, true);
     const result = await runFallow(
       tree,
       tree,
       ["--base", audit.base, ...common, "--format", "json"],
       withoutRepositoryLocation(env),
     );
-    const allowed = allowedUpgradePatterns(tree, audit.base, "HEAD", env, true);
     return acceptAllowedFindings(result, allowed);
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    return { stdout: "", stderr: `${reason}\n`, code: 2 };
+    const stderr = `${refusalOf(error, fallowGateRefusal)}\n`;
+    return { stdout: "", stderr, code: 2 };
   }
 }
 
-if (import.meta.main) {
-  const result = await runFallowGate(process.argv.slice(2), process.cwd());
-  process.stdout.write(result.stdout);
-  process.stderr.write(result.stderr);
-  process.exitCode = result.code;
-}
+if (import.meta.main)
+  await runEntry(fallowGateRefusal, async () => {
+    const result = await runFallowGate(process.argv.slice(2), process.cwd());
+    process.stdout.write(result.stdout);
+    process.stderr.write(result.stderr);
+    return result.code;
+  });

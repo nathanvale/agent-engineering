@@ -1,6 +1,8 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
+import { decodeStrict } from "../../scripts/strict-text.ts";
+import { type ConfigEntry, parseGitConfigText } from "./git-config-parse.ts";
 import type { CopyKind } from "./rules.ts";
 
 export type GitDirs = {
@@ -33,13 +35,6 @@ export type ParsedCopyGitConfig =
       readonly reason: string;
     };
 
-type ConfigEntry = {
-  readonly section: string;
-  readonly subsection: string | undefined;
-  readonly key: string;
-  readonly value: string;
-};
-
 type ConfigAccumulator = {
   hasPartialClone: boolean;
   hasUnsupportedRefStorage: boolean;
@@ -64,233 +59,182 @@ function checkOptionalRegularFile(
   }
 }
 
-function isRegularDirectory(path: string): boolean {
+type StrictFileRead =
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly reason: "missing" }
+  | { readonly ok: false; readonly reason: "not-utf8" }
+  | {
+      readonly ok: false;
+      readonly reason: "read-error";
+      readonly code: string | undefined;
+    };
+
+function readStrictTextFile(path: string): StrictFileRead {
+  let bytes: Uint8Array;
+  try {
+    bytes = readFileSync(path);
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === "ENOENT") return { ok: false, reason: "missing" };
+    return { ok: false, reason: "read-error", code };
+  }
+  const decoded = decodeStrict(bytes);
+  if (decoded.kind === "not-utf8") {
+    return { ok: false, reason: "not-utf8" };
+  }
+  return { ok: true, text: decoded.text };
+}
+
+type DirectoryCheck =
+  | { readonly status: "directory" }
+  | { readonly status: "absent" }
+  | { readonly status: "invalid"; readonly detail: string };
+
+function checkDirectory(path: string): DirectoryCheck {
   try {
     const stat = lstatSync(path);
-    return !stat.isSymbolicLink() && stat.isDirectory();
-  } catch {
-    return false;
+    return !stat.isSymbolicLink() && stat.isDirectory()
+      ? { status: "directory" }
+      : { status: "invalid", detail: "not a regular directory" };
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === "ENOENT" || code === "ENOTDIR") return { status: "absent" };
+    return { status: "invalid", detail: code ?? "error" };
   }
 }
 
-function resolveCommonDir(gitDir: string): string | undefined {
+type ResolvedPathResult =
+  | { readonly ok: true; readonly path: string }
+  | { readonly ok: false; readonly reason: string };
+
+type ResolveGitDirsResult =
+  | { readonly ok: true; readonly dirs: GitDirs }
+  | { readonly ok: false; readonly reason: string };
+
+function formatStrictReadFailure(
+  label: string,
+  read: Exclude<StrictFileRead, { readonly ok: true }>,
+): string {
+  if (read.reason === "not-utf8") {
+    return `cannot resolve repository git directory: ${label} is not valid UTF-8`;
+  }
+  if (read.reason === "missing") {
+    return `cannot resolve repository git directory: ${label} is missing`;
+  }
+  return `cannot resolve repository git directory: cannot read ${label} (${read.code ?? "error"})`;
+}
+
+function formatDirectoryFailure(
+  label: string,
+  check: Exclude<DirectoryCheck, { readonly status: "directory" }>,
+): string {
+  if (check.status === "absent") {
+    return `cannot resolve repository git directory: ${label} is missing`;
+  }
+  return `cannot resolve repository git directory: invalid ${label} (${check.detail})`;
+}
+
+function resolveCommonDir(gitDir: string): ResolvedPathResult {
   const commonDirFile = join(gitDir, "commondir");
   const status = checkOptionalRegularFile(commonDirFile);
-  if (status === "invalid") return undefined;
-  if (status === "absent") return gitDir;
-  try {
-    const relCommon = readFileSync(commonDirFile, "utf8").trim();
-    if (relCommon.length === 0) return undefined;
-    const commonDir = isAbsolute(relCommon)
-      ? relCommon
-      : resolve(gitDir, relCommon);
-    return isRegularDirectory(commonDir) ? commonDir : undefined;
-  } catch {
-    return undefined;
+  if (status === "invalid") {
+    return {
+      ok: false,
+      reason: "cannot resolve repository git directory: invalid commondir file",
+    };
   }
+  if (status === "absent") return { ok: true, path: gitDir };
+  const read = readStrictTextFile(commonDirFile);
+  if (!read.ok) {
+    return { ok: false, reason: formatStrictReadFailure("commondir", read) };
+  }
+  const relCommon = read.text.trim();
+  if (relCommon.length === 0) {
+    return {
+      ok: false,
+      reason: "cannot resolve repository git directory: empty commondir",
+    };
+  }
+  const commonDir = isAbsolute(relCommon)
+    ? relCommon
+    : resolve(gitDir, relCommon);
+  const dirCheck = checkDirectory(commonDir);
+  if (dirCheck.status !== "directory") {
+    return {
+      ok: false,
+      reason: formatDirectoryFailure("commondir target", dirCheck),
+    };
+  }
+  return { ok: true, path: commonDir };
 }
 
-function resolveWorktreeGitDir(repoPath: string): string | undefined {
+function resolveWorktreeGitDir(repoPath: string): ResolvedPathResult {
   const dotGit = join(repoPath, ".git");
-  if (checkOptionalRegularFile(dotGit) !== "present") return undefined;
-  let content: string;
-  try {
-    content = readFileSync(dotGit, "utf8");
-  } catch {
-    return undefined;
+  if (checkOptionalRegularFile(dotGit) !== "present") {
+    return {
+      ok: false,
+      reason: "cannot resolve repository git directory: invalid .git file",
+    };
   }
-  const match = /^gitdir:\s*(.+)$/m.exec(content);
+  const read = readStrictTextFile(dotGit);
+  if (!read.ok) {
+    return { ok: false, reason: formatStrictReadFailure(".git file", read) };
+  }
+  const match = /^gitdir:\s*(.+)$/m.exec(read.text);
   const rawTarget = match?.[1]?.trim();
-  if (rawTarget === undefined || rawTarget.length === 0) return undefined;
+  if (rawTarget === undefined || rawTarget.length === 0) {
+    return {
+      ok: false,
+      reason: "cannot resolve repository git directory: invalid gitdir pointer",
+    };
+  }
   const gitDir = isAbsolute(rawTarget)
     ? rawTarget
     : resolve(repoPath, rawTarget);
-  return isRegularDirectory(gitDir) ? gitDir : undefined;
+  const dirCheck = checkDirectory(gitDir);
+  if (dirCheck.status !== "directory") {
+    return {
+      ok: false,
+      reason: formatDirectoryFailure("gitdir target", dirCheck),
+    };
+  }
+  return { ok: true, path: gitDir };
 }
 
 export function resolveGitDirs(
   repoPath: string,
   kind: CopyKind,
-): GitDirs | undefined {
-  let gitDir: string | undefined;
+): ResolveGitDirsResult {
+  let gitDirResult: ResolvedPathResult;
   if (kind === "bare") {
-    gitDir = isRegularDirectory(repoPath) ? repoPath : undefined;
+    const dirCheck = checkDirectory(repoPath);
+    gitDirResult =
+      dirCheck.status === "directory"
+        ? { ok: true, path: repoPath }
+        : {
+            ok: false,
+            reason: formatDirectoryFailure("git directory", dirCheck),
+          };
   } else if (kind === "clone") {
     const candidate = join(repoPath, ".git");
-    gitDir = isRegularDirectory(candidate) ? candidate : undefined;
+    const dirCheck = checkDirectory(candidate);
+    gitDirResult =
+      dirCheck.status === "directory"
+        ? { ok: true, path: candidate }
+        : {
+            ok: false,
+            reason: formatDirectoryFailure("git directory", dirCheck),
+          };
   } else {
-    gitDir = resolveWorktreeGitDir(repoPath);
+    gitDirResult = resolveWorktreeGitDir(repoPath);
   }
-  if (gitDir === undefined) return undefined;
-  const commonDir = resolveCommonDir(gitDir);
-  if (commonDir === undefined) return undefined;
-  return { gitDir, commonDir };
-}
-
-function joinContinuationLines(content: string): readonly string[] {
-  const rawLines = content.replaceAll("\r\n", "\n").split("\n");
-  const joined: string[] = [];
-  let buffer = "";
-  for (const rawLine of rawLines) {
-    if (rawLine.endsWith("\\") && !rawLine.endsWith("\\\\")) {
-      buffer += rawLine.slice(0, -1);
-      continue;
-    }
-    joined.push(buffer + rawLine);
-    buffer = "";
-  }
-  if (buffer.length > 0) joined.push(buffer);
-  return joined;
-}
-
-function decodeEscape(next: string | undefined): string {
-  if (next === "n") return "\n";
-  if (next === "t") return "\t";
-  if (next === "b") return "\b";
-  return next ?? "";
-}
-
-function unescapeQuoted(raw: string): string {
-  let out = "";
-  for (let i = 0; i < raw.length; i++) {
-    const ch = raw[i];
-    if (ch === "\\" && i + 1 < raw.length) {
-      i++;
-      out += decodeEscape(raw[i]);
-      continue;
-    }
-    if (ch !== undefined) out += ch;
-  }
-  return out;
-}
-
-function parseSectionHeader(
-  line: string,
-):
-  | { readonly section: string; readonly subsection: string | undefined }
-  | undefined {
-  const quoted = /^\[([A-Za-z0-9-]+)\s+"((?:[^"\\]|\\.)*)"\]/.exec(line);
-  if (quoted?.[1] !== undefined && quoted[2] !== undefined) {
-    return {
-      section: quoted[1].toLowerCase(),
-      subsection: unescapeQuoted(quoted[2]),
-    };
-  }
-  const dotted = /^\[([A-Za-z0-9-]+)\.([^\]]+)\]/.exec(line);
-  if (dotted?.[1] !== undefined && dotted[2] !== undefined) {
-    return {
-      section: dotted[1].toLowerCase(),
-      subsection: dotted[2].trim().toLowerCase(),
-    };
-  }
-  const plain = /^\[([A-Za-z0-9-]+)\]/.exec(line);
-  if (plain?.[1] !== undefined) {
-    return { section: plain[1].toLowerCase(), subsection: undefined };
-  }
-  return undefined;
-}
-
-type ValueParseState = {
-  out: string;
-  pendingSpace: string;
-  inQuotes: boolean;
-  done: boolean;
-};
-
-function stepUnquotedValueChar(ch: string, state: ValueParseState): void {
-  if (ch === "#" || ch === ";") {
-    state.done = true;
-    return;
-  }
-  if (ch === '"') {
-    if (state.out.length > 0) state.out += state.pendingSpace;
-    state.pendingSpace = "";
-    state.inQuotes = true;
-    return;
-  }
-  if (ch === " " || ch === "\t") {
-    state.pendingSpace += ch;
-    return;
-  }
-  if (state.out.length > 0) state.out += state.pendingSpace;
-  state.pendingSpace = "";
-  state.out += ch;
-}
-
-function parseConfigValue(rawValue: string): string {
-  const state: ValueParseState = {
-    out: "",
-    pendingSpace: "",
-    inQuotes: false,
-    done: false,
-  };
-  for (let i = 0; i < rawValue.length && !state.done; i++) {
-    const ch = rawValue[i];
-    if (ch === undefined) continue;
-    if (!state.inQuotes) {
-      stepUnquotedValueChar(ch, state);
-      continue;
-    }
-    if (ch === "\\") {
-      i++;
-      state.out += decodeEscape(rawValue[i]);
-    } else if (ch === '"') {
-      state.inQuotes = false;
-    } else {
-      state.out += ch;
-    }
-  }
-  return state.out;
-}
-
-function parseKeyValueLine(
-  trimmed: string,
-  section: string,
-  subsection: string | undefined,
-): ConfigEntry | undefined {
-  const eqIndex = trimmed.indexOf("=");
-  if (eqIndex === -1) {
-    const key = parseConfigValue(trimmed).trim().toLowerCase();
-    return key.length > 0
-      ? { section, subsection, key, value: "true" }
-      : undefined;
-  }
-  const key = trimmed.slice(0, eqIndex).trim().toLowerCase();
-  if (key.length === 0) return undefined;
+  if (!gitDirResult.ok) return gitDirResult;
+  const commonDirResult = resolveCommonDir(gitDirResult.path);
+  if (!commonDirResult.ok) return commonDirResult;
   return {
-    section,
-    subsection,
-    key,
-    value: parseConfigValue(trimmed.slice(eqIndex + 1)),
+    ok: true,
+    dirs: { gitDir: gitDirResult.path, commonDir: commonDirResult.path },
   };
-}
-
-function parseGitConfigText(content: string): readonly ConfigEntry[] {
-  const entries: ConfigEntry[] = [];
-  let section: string | undefined;
-  let subsection: string | undefined;
-  for (const line of joinContinuationLines(content)) {
-    const trimmed = line.trimStart();
-    if (
-      trimmed.length === 0 ||
-      trimmed.startsWith("#") ||
-      trimmed.startsWith(";")
-    ) {
-      continue;
-    }
-    if (trimmed.startsWith("[")) {
-      const header = parseSectionHeader(trimmed);
-      if (header !== undefined) {
-        section = header.section;
-        subsection = header.subsection;
-      }
-      continue;
-    }
-    if (section === undefined) continue;
-    const entry = parseKeyValueLine(trimmed, section, subsection);
-    if (entry !== undefined) entries.push(entry);
-  }
-  return entries;
 }
 
 function globalGitConfigPaths(): readonly string[] {
@@ -309,16 +253,25 @@ function globalGitConfigPaths(): readonly string[] {
   return [join(home, ".gitconfig"), join(xdgConfig, "git", "config")];
 }
 
-function readGlobalInsteadOfRules(): readonly InsteadOfRule[] {
+type GlobalInsteadOfResult =
+  | { readonly ok: true; readonly rules: readonly InsteadOfRule[] }
+  | { readonly ok: false; readonly reason: string };
+
+function readGlobalInsteadOfRules(): GlobalInsteadOfResult {
   const rules: InsteadOfRule[] = [];
   for (const path of globalGitConfigPaths()) {
-    let text: string;
-    try {
-      text = readFileSync(path, "utf8");
-    } catch {
-      continue;
+    const read = readStrictTextFile(path);
+    if (!read.ok) {
+      if (read.reason === "missing") continue;
+      return {
+        ok: false,
+        reason:
+          read.reason === "not-utf8"
+            ? "global git config is not valid UTF-8"
+            : "cannot read global git config",
+      };
     }
-    for (const entry of parseGitConfigText(text)) {
+    for (const entry of parseGitConfigText(read.text)) {
       if (
         entry.section === "url" &&
         entry.subsection !== undefined &&
@@ -329,7 +282,7 @@ function readGlobalInsteadOfRules(): readonly InsteadOfRule[] {
       }
     }
   }
-  return rules;
+  return { ok: true, rules };
 }
 
 function collectCopyConfigFiles(dirs: GitDirs): readonly string[] | undefined {
@@ -406,22 +359,31 @@ export function readCopyGitConfig(dirs: GitDirs): ParsedCopyGitConfig {
     return { ok: false, reason: "cannot read repository git config" };
   }
 
+  const globalRules = readGlobalInsteadOfRules();
+  if (!globalRules.ok) {
+    return globalRules;
+  }
+
   const acc: ConfigAccumulator = {
     hasPartialClone: false,
     hasUnsupportedRefStorage: false,
     hasInclude: false,
     remoteMap: new Map(),
-    insteadOfRules: [...readGlobalInsteadOfRules()],
+    insteadOfRules: [...globalRules.rules],
   };
 
   for (const configFile of configFiles) {
-    let content: string;
-    try {
-      content = readFileSync(configFile, "utf8");
-    } catch {
-      return { ok: false, reason: "cannot read repository git config" };
+    const read = readStrictTextFile(configFile);
+    if (!read.ok) {
+      return {
+        ok: false,
+        reason:
+          read.reason === "not-utf8"
+            ? "repository git config is not valid UTF-8"
+            : "cannot read repository git config",
+      };
     }
-    for (const entry of parseGitConfigText(content)) {
+    for (const entry of parseGitConfigText(read.text)) {
       applyConfigEntry(entry, acc);
     }
   }

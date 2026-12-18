@@ -8,8 +8,15 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import type { LocalShaStatus } from "../../src/copy-home/ancestry.ts";
+import type { checkLocalShasAncestry } from "../../src/copy-home/ancestry.ts";
 import { initFixtureRepo, runFixtureGit } from "./copy-home-loss-fixture.ts";
+
+export type LocalShaStatus =
+  Awaited<
+    ReturnType<typeof checkLocalShasAncestry>
+  >["verdicts"] extends ReadonlyMap<string, infer Status>
+    ? Status
+    : never;
 
 type NoExecutionCase = {
   readonly name: string;
