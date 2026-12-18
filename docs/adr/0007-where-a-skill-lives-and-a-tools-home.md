@@ -34,7 +34,7 @@ Decision question: where do skills of a plugin that ships its own command-line t
 
 We recommend **Option A** because it is the only option that meets all seven drivers once agent-tools absorbs the connectors plugin, and the maintainer asked for a named home for tools.
 
-On acceptance this ADR supersedes `0003-where-a-skill-lives.md`. In that change, ADR 0003 keeps its body and gets `status: superseded` and `superseded_by: 0007-where-a-skill-lives-with-a-tools-home.md`, and this ADR gets `status: accepted` and `supersedes: 0003-where-a-skill-lives.md`.
+On acceptance this ADR supersedes `0003-where-a-skill-lives.md`. In that change, ADR 0003 keeps its body and gets `status: superseded` and `superseded_by: 0007-where-a-skill-lives-and-a-tools-home.md`, and this ADR gets `status: accepted` and `supersedes: 0003-where-a-skill-lives.md`.
 
 ### Rules (unchanged from ADR 0003)
 
