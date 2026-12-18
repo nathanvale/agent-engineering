@@ -15,6 +15,7 @@ import { diagnosticsAddon } from "agent-cli-kernel/addons/diagnostics";
 import { menuAddon } from "agent-cli-kernel/addons/menu";
 import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { stateAddon } from "agent-cli-kernel/addons/state";
+import { commands } from "../src/commands.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const cli = "agent-engineering";
@@ -244,11 +245,7 @@ describe("the command-line tool runs a command on the kernel", () => {
 
   test("and refuses approval without state", () => {
     expect(() =>
-      contractFor({
-        cli,
-        commands: [probe([])],
-        installedAddons: ["approval"],
-      }),
+      contractFor({ cli, commands, installedAddons: ["approval"] }),
     ).toThrow(
       "Approval requires the state add-on: list state in installedAddons and pass the add-on made by contractFor.stateAddon.",
     );

@@ -1,6 +1,6 @@
 import type { commonCauses, ParsedPath } from "agent-cli-kernel";
-import { command, contractFor } from "agent-cli-kernel";
-import { copyHomeCauses, createCopyHomeCheck } from "./copy-home/check.ts";
+import { command } from "agent-cli-kernel";
+import { createCopyHomeCheck } from "./copy-home/check.ts";
 
 const noInput = {
   arguments: [],
@@ -44,16 +44,13 @@ let envExecutable: ParsedPath | undefined;
 
 const copyHomeCheck = createCopyHomeCheck(() => envExecutable);
 
-const commands = [status, copyHomeCheck] as const;
+export const commands = [status, copyHomeCheck] as const;
 
-export const contract = contractFor({
-  cli: "agent-engineering",
-  commands,
-  causes: copyHomeCauses,
-  installedAddons: ["programs"],
-});
-
-const resolvedEnv = Bun.which("env");
-if (resolvedEnv !== null) {
-  envExecutable = contract.boundary.path(resolvedEnv);
+export function setEnvExecutable(boundary: {
+  readonly path: (raw: string) => ParsedPath;
+}): void {
+  const resolvedEnv = Bun.which("env");
+  if (resolvedEnv !== null) {
+    envExecutable = boundary.path(resolvedEnv);
+  }
 }
