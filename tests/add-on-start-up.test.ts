@@ -244,7 +244,11 @@ describe("the command-line tool runs a command on the kernel", () => {
 
   test("and refuses approval without state", () => {
     expect(() =>
-      contractFor({ cli, commands: [probe([])], installedAddons: ["approval"] }),
+      contractFor({
+        cli,
+        commands: [probe([])],
+        installedAddons: ["approval"],
+      }),
     ).toThrow(
       "Approval requires the state add-on: list state in installedAddons and pass the add-on made by contractFor.stateAddon.",
     );

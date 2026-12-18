@@ -12,10 +12,9 @@ import type { checkLocalShasAncestry } from "../../src/copy-home/ancestry.ts";
 import { initFixtureRepo, runFixtureGit } from "./copy-home-loss-fixture.ts";
 
 export type LocalShaStatus =
-  Awaited<ReturnType<typeof checkLocalShasAncestry>>["verdicts"] extends ReadonlyMap<
-    string,
-    infer Status
-  >
+  Awaited<
+    ReturnType<typeof checkLocalShasAncestry>
+  >["verdicts"] extends ReadonlyMap<string, infer Status>
     ? Status
     : never;
 
